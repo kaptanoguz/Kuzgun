@@ -1,0 +1,56 @@
+name: Android
+
+on:
+  pull_request:
+    paths:
+      - phone/**
+      - packaging/icons/**
+      - .github/workflows/android.yml
+  push:
+    branches: [main]
+    paths:
+      - phone/**
+      - packaging/icons/**
+      - .github/workflows/android.yml
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: APK (aarch64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.98.0
+        with:
+          targets: aarch64-linux-android
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - name: Install the NDK and platform
+        run: |
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - name: Install cargo-apk
+        run: cargo install cargo-apk --version 0.10.0 --locked
+      # A fresh key each run, so the file can be installed. It is not the
+      # key a published phone release would keep.
+      - name: Signing key for this build
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -keystore "$HOME/.android/kuzgun-phone.keystore" \
+            -storepass android -alias androiddebugkey -keypass android \
+            -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          echo "CARGO_APK_RELEASE_KEYSTORE=$HOME/.android/kuzgun-phone.keystore" >> "$GITHUB_ENV"
+          echo "CARGO_APK_RELEASE_KEYSTORE_PASSWORD=android" >> "$GITHUB_ENV"
+      - name: Build the phone APK
+        run: cargo apk build --release --target aarch64-linux-android --manifest-path phone/Cargo.toml
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kuzgun-android-apk
+          path: phone/target/release/apk/kuzgun.apk
+          if-no-files-found: error
