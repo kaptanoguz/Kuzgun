@@ -265,7 +265,7 @@ fn run() -> eframe::Result<()> {
             }
             single_instance::Outcome::Surfaced => {
                 eprintln!(
-                    "Kuzgun or FastsApp is already running; asked it to {}",
+                    "Kuzgun is already running; asked it to {}",
                     if target.is_some() {
                         "open the chat"
                     } else if invite.is_some() {

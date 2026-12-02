@@ -3,6 +3,7 @@ title: Using Kuzgun
 description: Send messages, open chats from links, and use attachments, interactive messages, voice messages, and keyboard shortcuts.
 redirect_from:
   - /using-fastsapp/
+  - /using-zapfast/
 nav_order: 3
 ---
 
