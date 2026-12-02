@@ -268,14 +268,14 @@ jobs:
 
   publish:
     name: GitHub release
-    needs: [build, macos]
-    # A macOS runner that never starts must not hold the Linux and Windows
-    # packages. Cancelling that job marks the workflow cancelled, and
-    # !cancelled() then skips this job even though the builds succeeded
-    # (0.22.2). always() still runs it. The disk image is absent from that
-    # release; the notes drop its link. A later macOS build can be attached
-    # on its own.
-    if: ${{ always() && needs.build.result == 'success' && (needs.macos.result == 'success' || needs.macos.result == 'failure' || needs.macos.result == 'cancelled') }}
+    # The Mac job is not a dependency. 0.22.2 still skipped this job because
+    # !cancelled() was false after the Mac job was cancelled. 0.22.3 listed
+    # the Mac job in needs and used always(); GitHub skipped this job anyway
+    # once that dependency was cancelled. Linux and Windows publish on their
+    # own. macos-attach adds the disk image when that build finishes, and
+    # the notes drop its link until then.
+    needs: [build]
+    if: ${{ always() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     environment: release-signing
     env:
@@ -338,6 +338,28 @@ jobs:
           draft: ${{ contains(github.ref_name, '-') }}
           prerelease: ${{ contains(github.ref_name, '-') }}
           make_latest: ${{ !contains(github.ref_name, '-') }}
+
+  macos-attach:
+    name: Attach macOS disk image
+    needs: [publish, macos]
+    if: ${{ needs.publish.result == 'success' && needs.macos.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: macos-universal
+          path: dist
+      - name: Add the disk image to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$GITHUB_REF_NAME" dist/*.dmg --clobber
+          gh release edit "$GITHUB_REF_NAME" --notes-file "packaging/release-notes/${GITHUB_REF_NAME}.md"
 
   packaging:
     permissions:

@@ -1,7 +1,7 @@
-current: v0.22.3
+current: v0.22.4
 items:
-  - id: v0.22.3
-    title: v0.22.3
+  - id: v0.22.4
+    title: v0.22.4
     url: /download/
   - title: Changelog
     url: https://github.com/kaptanoguz/Kuzgun/releases
