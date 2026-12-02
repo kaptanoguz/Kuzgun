@@ -16,6 +16,11 @@ maintainer approval. Only the final signing/publishing job uses it, never PR
 builds or compilation. Approve the candidate's exact commit and build results
 before allowing that job to run. Do not bypass the approval gate.
 
+When that secret is empty, the publish job still uploads the built files and
+writes `checksums.txt` with no signature. The app refuses those checksums, so
+people install that release by downloading it. Add the key before expecting
+the in-app updater to accept a release.
+
 The pinned `native-packages` `sign-release` action generates the manifest,
 checks that the secret matches the embedded public key, checks the artifact
 hashes, signs the checksums, and verifies its output. The key is read in-process;

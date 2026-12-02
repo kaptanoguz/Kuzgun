@@ -245,8 +245,16 @@ jobs:
             --output "$RUNNER_TEMP/macos-packages"
           cp "$RUNNER_TEMP/macos-packages/packages/macos-universal/dmg/"*.dmg dist/
 
+      # Notarization needs the Apple secrets. Without them the disk image
+      # is still the universal app, and the first open asks for confirmation.
       - name: Verify the notarized release app
+        if: env.APPLE_CERTIFICATE_P12 != ''
         run: bash packaging/macos/verify.sh "dist/kuzgun-${GITHUB_REF_NAME}-macos-universal.dmg"
+      - name: Check the macOS disk image
+        if: env.APPLE_CERTIFICATE_P12 == ''
+        run: |
+          echo "Apple credentials are absent. The disk image is the universal app, without notarization."
+          hdiutil verify "dist/kuzgun-${GITHUB_REF_NAME}-macos-universal.dmg"
 
       - name: Attest macOS package
         uses: crmne/native-packages/.github/actions/attest@25a4214d2f203357c84b069f39de7c17c0be6253 # v0.11.0
@@ -276,7 +284,11 @@ jobs:
       - uses: ruby/setup-ruby@a0102e0972be65f351c307e2d64b9314a57c8073 # v1
         with:
           ruby-version: '4.0'
+      # The publisher key lives in the release-signing environment. This
+      # repository can publish the files before that key is configured. The
+      # in-app updater still refuses a checksum file with no signature.
       - name: Sign update manifest
+        if: secrets.ZAPFAST_UPDATE_SIGNING_KEY != ''
         uses: crmne/native-packages/.github/actions/sign-release@25a4214d2f203357c84b069f39de7c17c0be6253 # v0.11.0
         with:
           directory: dist
@@ -284,6 +296,11 @@ jobs:
           key-env: ZAPFAST_UPDATE_SIGNING_KEY
         env:
           ZAPFAST_UPDATE_SIGNING_KEY: ${{ secrets.ZAPFAST_UPDATE_SIGNING_KEY }}
+      - name: Checksums without a publisher signature
+        if: secrets.ZAPFAST_UPDATE_SIGNING_KEY == ''
+        working-directory: dist
+        run: |
+          sha256sum -- * > checksums.txt
       # Publish the reviewed notes committed before the tag, never a
       # generated summary. A stable tag without them stops here; a
       # prerelease without them gets a short placeholder.
