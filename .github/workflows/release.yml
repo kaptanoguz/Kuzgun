@@ -271,6 +271,10 @@ jobs:
     needs: [build, macos]
     runs-on: ubuntu-latest
     environment: release-signing
+    env:
+      # Step `if` cannot read `secrets` directly. An empty key still publishes
+      # the files; the updater refuses the unsigned checksums.
+      SIGN_RELEASE: ${{ secrets.ZAPFAST_UPDATE_SIGNING_KEY != '' }}
     permissions:
       contents: write
     steps:
@@ -288,7 +292,7 @@ jobs:
       # repository can publish the files before that key is configured. The
       # in-app updater still refuses a checksum file with no signature.
       - name: Sign update manifest
-        if: secrets.ZAPFAST_UPDATE_SIGNING_KEY != ''
+        if: env.SIGN_RELEASE == 'true'
         uses: crmne/native-packages/.github/actions/sign-release@25a4214d2f203357c84b069f39de7c17c0be6253 # v0.11.0
         with:
           directory: dist
@@ -297,7 +301,7 @@ jobs:
         env:
           ZAPFAST_UPDATE_SIGNING_KEY: ${{ secrets.ZAPFAST_UPDATE_SIGNING_KEY }}
       - name: Checksums without a publisher signature
-        if: secrets.ZAPFAST_UPDATE_SIGNING_KEY == ''
+        if: env.SIGN_RELEASE != 'true'
         working-directory: dist
         run: |
           sha256sum -- * > checksums.txt
