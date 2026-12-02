@@ -677,24 +677,13 @@ pub fn populate(app: &mut App) {
             row.status = Delivery::Delivered;
             row
         },
-        {
-            let mut row = message(
-                ada,
-                "ada-link",
-                true,
-                base + 150,
-                Content::Text {
-                    text: "btw I made my own Spotify app from scratch! https://spotifast.rocks/".into(),
-                    preview: Some(LinkPreview {
-                        url: "https://spotifast.rocks/".into(),
-                        title: Some("spotifast.rocks".into()),
-                        description: Some("Spotify, native and fast. A lightweight Spotify client written in Rust with egui.".into()),
-                    }),
-                },
-            );
-            row.thumbnail = Some(stock::thumbnail(stock::SPOTIFAST));
-            row
-        },
+        message(
+            ada,
+            "ada-link",
+            true,
+            base + 150,
+            Content::text("Sounds good — I'll send the notes this afternoon."),
+        ),
     ];
     let extra = vec![
         {
@@ -2883,11 +2872,11 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 use crate::updates::{DownloadState, Installation, Kind, Prepared};
                 app.update = Some(crate::updates::Release {
                     version: "99.0.0".to_owned(),
-                    url: "https://github.com/crmne/zapfast/releases/latest".to_owned(),
+                    url: "https://github.com/kaptanoguz/Kuzgun/releases/latest".to_owned(),
                 });
                 app.show_update = true;
                 let installation = Installation {
-                    executable: "/demo/zapfast".into(),
+                    executable: "/demo/kuzgun".into(),
                     kind: Kind::Portable,
                 };
                 app.update_support = Some(Ok(installation.clone()));
@@ -3317,6 +3306,9 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             "light" => {
                 app.settings.theme = ThemeChoice::Light;
             }
+            "dark" => {
+                app.settings.theme = ThemeChoice::Dark;
+            }
             "messages" => {
                 app.settings.theme = ThemeChoice::Messages;
             }
@@ -3463,7 +3455,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             // The card above the composer for a link being written, loaded
             // and shown.
             "link-preview" | "link-preview-loading" => {
-                const LINK: &str = "https://spotifast.rocks/";
+                const LINK: &str = "https://example.com/";
                 app.open_chat = Some(SAMPLES[0].id.to_owned());
                 app.composer = format!("Have you tried {LINK} yet?");
                 app.composer_preview = Some(crate::app::ComposerPreview {
@@ -3474,13 +3466,13 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                         crate::app::LinkPreviewState::Ready(crate::model::ComposedPreview {
                             preview: LinkPreview {
                                 url: LINK.to_owned(),
-                                title: Some("spotifast.rocks".into()),
+                                title: Some("Example Domain".into()),
                                 description: Some(
-                                    "Spotify, native and fast. A lightweight Spotify client written in Rust with egui."
+                                    "This domain is for use in illustrative examples in documents."
                                         .into(),
                                 ),
                             },
-                            thumbnail: Some(stock::thumbnail(stock::SPOTIFAST)),
+                            thumbnail: None,
                         })
                     } else {
                         crate::app::LinkPreviewState::Loading
@@ -4096,7 +4088,7 @@ fn pin_sample(app: &mut App) {
     let sample = [
         (
             "ada-link",
-            "btw I made my own Spotify app from scratch! https://spotifast.rocks/",
+            "Sounds good — I'll send the notes this afternoon.",
             2,
         ),
         ("ada-reply", "Listened, agreed on all three points.", 2),
@@ -15521,13 +15513,30 @@ mod tests {
     #[test]
     fn right_click_anywhere_on_a_message_opens_its_menu() {
         let mut app = app();
+        let chat = sample_ids()[0].to_owned();
+        // The default sample's last message is plain text; attach a preview
+        // card so this test can click through an inner link-preview response.
+        if let Some(row) = app
+            .conversations
+            .get_mut(&chat)
+            .and_then(|conversation| conversation.message_mut("ada-link"))
+        {
+            row.content = Content::Text {
+                text: "Have you tried https://example.com/ yet?".into(),
+                preview: Some(LinkPreview {
+                    url: "https://example.com/".into(),
+                    title: Some("Example Domain".into()),
+                    description: Some(
+                        "This domain is for use in illustrative examples in documents.".into(),
+                    ),
+                }),
+            };
+        }
         let ctx = egui::Context::default();
         app.attach(&ctx);
         for _ in 0..3 {
             render(&mut app, &ctx);
         }
-        let chat = sample_ids()[0].to_owned();
-        // Test right-click through an inner link-preview response.
         let id = crate::ui::conversation::bubble_id(&chat, "ada-link");
         let rect = ctx
             .read_response(id)

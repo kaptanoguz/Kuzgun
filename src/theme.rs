@@ -108,60 +108,36 @@ impl Palette {
     pub fn dark() -> Self {
         Self {
             dark: true,
-            window: Color32::from_rgb(0x0b, 0x14, 0x1a),
-            panel: Color32::from_rgb(0x11, 0x1b, 0x21),
-            surface: Color32::from_rgb(0x20, 0x2c, 0x33),
-            surface_hover: Color32::from_rgb(0x2a, 0x39, 0x42),
-            surface_active: Color32::from_rgb(0x35, 0x44, 0x4d),
-            outline: Color32::from_rgb(0x22, 0x2d, 0x34),
-            text: Color32::from_rgb(0xe9, 0xed, 0xef),
+            window: Color32::BLACK,
+            panel: Color32::from_rgb(0x14, 0x14, 0x14),
+            surface: Color32::from_rgb(0x1a, 0x1a, 0x1a),
+            surface_hover: Color32::from_rgb(0x26, 0x26, 0x26),
+            surface_active: Color32::from_rgb(0x32, 0x32, 0x32),
+            outline: Color32::from_rgb(0x22, 0x22, 0x22),
+            text: Color32::from_rgb(0xf2, 0xef, 0xe9),
             // Secondary and dim text reach WCAG AA (4.5:1) on the window,
             // panel, surface, and menu colours.
-            secondary: Color32::from_rgb(0x97, 0xa5, 0xae),
-            dim: Color32::from_rgb(0x8a, 0x98, 0x9f),
-            accent: Color32::from_rgb(0x00, 0xa8, 0x84),
-            accent_hover: Color32::from_rgb(0x06, 0xcf, 0x9c),
-            on_accent: Color32::from_rgb(0x0b, 0x14, 0x1a),
+            secondary: Color32::from_rgb(0xa8, 0xa4, 0x9c),
+            dim: Color32::from_rgb(0x8c, 0x88, 0x82),
+            accent: Color32::from_rgb(0xe0, 0x56, 0x5e),
+            accent_hover: Color32::from_rgb(0xec, 0x6a, 0x70),
+            on_accent: Color32::from_rgb(0x0b, 0x0b, 0x0b),
             danger: Color32::from_rgb(0xf1, 0x5c, 0x6d),
-            warning: Color32::from_rgb(0xff, 0xd2, 0x79),
-            overlay: Color32::from_rgb(0x23, 0x31, 0x38),
-            shadow: Color32::from_black_alpha(140),
-            chat: Color32::from_rgb(0x0b, 0x14, 0x1a),
-            bubble_in: Color32::from_rgb(0x20, 0x2c, 0x33),
-            bubble_out: Color32::from_rgb(0x00, 0x5c, 0x4b),
-            link: Color32::from_rgb(0x53, 0xbd, 0xeb),
-            read: Color32::from_rgb(0x53, 0xbd, 0xeb),
+            warning: Color32::from_rgb(0xe0, 0xb0, 0x4a),
+            overlay: Color32::from_rgb(0x1a, 0x1a, 0x1a),
+            shadow: Color32::from_black_alpha(160),
+            chat: Color32::BLACK,
+            bubble_in: Color32::from_rgb(0x1a, 0x1a, 0x1a),
+            bubble_out: Color32::from_rgb(0x5a, 0x2c, 0x32),
+            link: Color32::from_rgb(0xf0, 0x90, 0x98),
+            read: Color32::from_rgb(0xf0, 0x90, 0x98),
             bubbles: BubbleStyle::WhatsApp,
         }
     }
 
-    /// Deep midnight navy theme matching the Kuzgun brand, with gold scroll accents.
+    /// The Kuzgun brand palette: near-black surfaces with a crimson accent.
     pub fn kuzgun() -> Self {
-        Self {
-            dark: true,
-            window: Color32::from_rgb(0x0a, 0x0f, 0x18),
-            panel: Color32::from_rgb(0x10, 0x17, 0x25),
-            surface: Color32::from_rgb(0x18, 0x22, 0x35),
-            surface_hover: Color32::from_rgb(0x21, 0x2e, 0x46),
-            surface_active: Color32::from_rgb(0x2a, 0x3b, 0x58),
-            outline: Color32::from_rgb(0x1d, 0x29, 0x3d),
-            text: Color32::from_rgb(0xf1, 0xf5, 0xf9),
-            secondary: Color32::from_rgb(0x94, 0xa3, 0xb8),
-            dim: Color32::from_rgb(0x64, 0x74, 0x8b),
-            accent: Color32::from_rgb(0xd4, 0xaf, 0x37),
-            accent_hover: Color32::from_rgb(0xe5, 0xc1, 0x58),
-            on_accent: Color32::from_rgb(0x0a, 0x0f, 0x18),
-            danger: Color32::from_rgb(0xb9, 0x2b, 0x27),
-            warning: Color32::from_rgb(0xf5, 0x9e, 0x0b),
-            overlay: Color32::from_rgb(0x13, 0x1d, 0x2e),
-            shadow: Color32::from_black_alpha(160),
-            chat: Color32::from_rgb(0x0a, 0x0f, 0x18),
-            bubble_in: Color32::from_rgb(0x16, 0x21, 0x34),
-            bubble_out: Color32::from_rgb(0x1e, 0x3a, 0x66),
-            link: Color32::from_rgb(0x60, 0xa5, 0xfa),
-            read: Color32::from_rgb(0xd4, 0xaf, 0x37),
-            bubbles: BubbleStyle::WhatsApp,
-        }
+        Self::dark()
     }
 
     /// Pitch black palette optimized for OLED displays and battery saving.
@@ -177,18 +153,18 @@ impl Palette {
             text: Color32::WHITE,
             secondary: Color32::from_rgb(0xa0, 0xa0, 0xa0),
             dim: Color32::from_rgb(0x70, 0x70, 0x70),
-            accent: Color32::from_rgb(0x00, 0xa8, 0x84),
-            accent_hover: Color32::from_rgb(0x06, 0xcf, 0x9c),
+            accent: Color32::from_rgb(0xe0, 0x56, 0x5e),
+            accent_hover: Color32::from_rgb(0xec, 0x6a, 0x70),
             on_accent: Color32::BLACK,
             danger: Color32::from_rgb(0xff, 0x45, 0x3a),
-            warning: Color32::from_rgb(0xff, 0xd6, 0x0a),
+            warning: Color32::from_rgb(0xe0, 0xb0, 0x4a),
             overlay: Color32::from_rgb(0x11, 0x11, 0x11),
             shadow: Color32::from_black_alpha(200),
             chat: Color32::BLACK,
             bubble_in: Color32::from_rgb(0x16, 0x16, 0x16),
-            bubble_out: Color32::from_rgb(0x00, 0x5c, 0x4b),
-            link: Color32::from_rgb(0x53, 0xbd, 0xeb),
-            read: Color32::from_rgb(0x53, 0xbd, 0xeb),
+            bubble_out: Color32::from_rgb(0x5a, 0x2c, 0x32),
+            link: Color32::from_rgb(0xf0, 0x90, 0x98),
+            read: Color32::from_rgb(0xf0, 0x90, 0x98),
             bubbles: BubbleStyle::WhatsApp,
         }
     }
@@ -328,24 +304,23 @@ impl Palette {
             outline: Color32::from_rgb(0xe9, 0xed, 0xef),
             text: Color32::from_rgb(0x11, 0x1b, 0x21),
             // Secondary and dim text reach WCAG AA (4.5:1) on the window,
-            // panel, surface, chat, and menu colours. The accent is the green
-            // WhatsApp uses in its light theme, readable as text on white and
+            // panel, surface, chat, and menu colours. The accent is the
+            // crimson of the Kuzgun mark, readable as text on white and
             // under white button labels.
             secondary: Color32::from_rgb(0x51, 0x5f, 0x67),
             dim: Color32::from_rgb(0x63, 0x6b, 0x72),
-            accent: Color32::from_rgb(0x00, 0x80, 0x69),
-            accent_hover: Color32::from_rgb(0x00, 0x6e, 0x5a),
+            accent: Color32::from_rgb(0xb3, 0x26, 0x2e),
+            accent_hover: Color32::from_rgb(0x8f, 0x1d, 0x24),
             on_accent: Color32::WHITE,
             danger: Color32::from_rgb(0xea, 0x00, 0x38),
             warning: Color32::from_rgb(0xa0, 0x6b, 0x00),
             overlay: Color32::from_rgb(0xff, 0xff, 0xff),
             shadow: Color32::from_black_alpha(LIGHT_SHADOW_ALPHA),
-            chat: Color32::from_rgb(0xef, 0xea, 0xe2),
+            chat: Color32::from_rgb(0xf4, 0xf0, 0xea),
             bubble_in: Color32::from_rgb(0xff, 0xff, 0xff),
-            bubble_out: Color32::from_rgb(0xd9, 0xfd, 0xd3),
-            link: Color32::from_rgb(0x02, 0x7e, 0xb5),
-            // The lighter blue vanished on the green outgoing bubble.
-            read: Color32::from_rgb(0x02, 0x7e, 0xb5),
+            bubble_out: Color32::from_rgb(0xef, 0xe6, 0xdc),
+            link: Color32::from_rgb(0x9e, 0x1e, 0x26),
+            read: Color32::from_rgb(0x9e, 0x1e, 0x26),
             bubbles: BubbleStyle::WhatsApp,
         }
     }

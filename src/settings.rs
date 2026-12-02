@@ -36,7 +36,7 @@ pub enum ThemeChoice {
     /// macOS's greys, light or dark as the system is, with bubbles shaped as
     /// Messages draws them.
     Messages,
-    /// Deep midnight navy with gold/wax-seal accents matching the Kuzgun mark.
+    /// Near-black surfaces with a crimson accent, matching the Kuzgun mark.
     Kuzgun,
     /// Pure pitch black for OLED displays and maximum battery savings.
     Oled,
@@ -63,8 +63,8 @@ impl ThemeChoice {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Kuzgun => "Kuzgun (Midnight)",
-            Self::Dark => "Dark (WhatsApp)",
+            Self::Kuzgun => "Kuzgun",
+            Self::Dark => "Dark",
             Self::Oled => "OLED Black",
             Self::Nord => "Nord Frost",
             Self::Dracula => "Dracula",
