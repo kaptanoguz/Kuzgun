@@ -374,7 +374,7 @@ fn script() -> Vec<Cue> {
         32.5,
         Key(egui::Key::Comma, command(), "Ctrl + , · Settings"),
     );
-    add(33.0, Move(Label("Dark")));
+    add(33.0, Move(Label("Dark (WhatsApp)")));
     add(33.35, Click(left));
     add(33.5, Move(Label("Light")));
     add(33.85, Click(left));
@@ -396,7 +396,7 @@ fn script() -> Vec<Cue> {
     );
     add(38.0, Move(Label("Light")));
     add(38.35, Click(left));
-    add(38.5, Move(Label("Dark")));
+    add(38.5, Move(Label("Dark (WhatsApp)")));
     add(38.85, Click(left));
     add(
         39.2,
@@ -1811,12 +1811,12 @@ mod tests {
         for _ in 0..3 {
             frame(&mut app, &mut tour, &ctx, Vec::new());
         }
-        click(&mut app, &mut tour, &ctx, "Dark");
+        click(&mut app, &mut tour, &ctx, "Dark (WhatsApp)");
         let menu_pos = tour.labels["Nord"];
         for name in [
             "Follow system",
             "Light",
-            "Dark",
+            "Dark (WhatsApp)",
             "Catppuccin Latte",
             "Catppuccin",
             "Nord",
