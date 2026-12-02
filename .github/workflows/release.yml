@@ -269,6 +269,10 @@ jobs:
   publish:
     name: GitHub release
     needs: [build, macos]
+    # A macOS runner that never starts must not hold the Linux and Windows
+    # packages. The disk image is absent from that release; the notes drop
+    # its link. A later macOS build can be attached on its own.
+    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.macos.result == 'success' || needs.macos.result == 'failure' || needs.macos.result == 'cancelled') }}
     runs-on: ubuntu-latest
     environment: release-signing
     env:
@@ -318,6 +322,9 @@ jobs:
           else
             echo "::error::Write $notes and push it before tagging a stable release."
             exit 1
+          fi
+          if ! compgen -G "dist/*.dmg" > /dev/null; then
+            sed -i -E 's/\[Mac\]\([^)]*\) · //' release-notes.md
           fi
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
