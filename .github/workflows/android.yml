@@ -29,7 +29,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
+      # v3 still asks sdkmanager for the removed `tools` package and the job
+      # stops before the NDK is installed. v4 installs the command-line tools
+      # and platform-tools only.
+      - uses: android-actions/setup-android@v4
       - name: Install the NDK and platform
         run: |
           sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
