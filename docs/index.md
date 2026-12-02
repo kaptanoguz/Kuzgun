@@ -61,7 +61,7 @@ features:
 ---
 
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Kuzgun","url":"https://github.com/kaptanoguz/Kuzgun","downloadUrl":"https://github.com/kaptanoguz/Kuzgun","softwareVersion":"{{ site.kuzgun_version }}","operatingSystem":"Linux, macOS, Windows","applicationCategory":"CommunicationApplication","license":"https://github.com/kaptanoguz/Kuzgun/blob/main/LICENSE","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"image":"https://github.com/kaptanoguz/Kuzgun","author":{"@type":"Person","name":"Carmine Paolino","url":"https://paolino.me"}}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Kuzgun","url":"https://github.com/kaptanoguz/Kuzgun","downloadUrl":"https://github.com/kaptanoguz/Kuzgun","softwareVersion":"{{ site.kuzgun_version }}","operatingSystem":"Linux, macOS, Windows","applicationCategory":"CommunicationApplication","license":"https://github.com/kaptanoguz/Kuzgun/blob/main/LICENSE","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"image":"https://github.com/kaptanoguz/Kuzgun","author":{"@type":"Person","name":"Oguz Kaptan","url":"https://github.com/kaptanoguz"}}
 </script>
 
 <p class="sibling"><strong>Want Spotify just as fast and native?</strong> <a href="https://spotifast.rocks">Spotifast</a> is Kuzgun's sibling: the same native interface, for Spotify. Both are built on <a href="https://fastframe.dev">fastframe</a>, the shared foundation for native Rust apps built with <a href="https://www.egui.rs">egui</a>.</p>

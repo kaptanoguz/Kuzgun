@@ -3,8 +3,8 @@
   <id>io.github.kaptanoguz.Kuzgun</id>
   <name>Kuzgun</name>
   <summary>A native WhatsApp client</summary>
-  <developer id="me.paolino">
-    <name>Carmine Paolino</name>
+  <developer id="io.github.kaptanoguz">
+    <name>Oguz Kaptan</name>
   </developer>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT AND GPL-2.0-only</project_license>

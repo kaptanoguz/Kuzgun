@@ -52,7 +52,7 @@ Section: net
 Priority: optional
 Architecture: amd64
 Depends: libasound2t64 | libasound2, libpipewire-0.3-0t64 | libpipewire-0.3-0, libgl1, libegl1, libxkbcommon0
-Maintainer: Oguz Kaptan <kaptanoguz@github.com>
+Maintainer: Oguz Kaptan <info@esoramaritime.com>
 Homepage: https://github.com/kaptanoguz/Kuzgun
 Description: Kuzgun — Yerel ve ultra hızlı WhatsApp istemcisi
  Rust ve egui ile geliştirilmiş, donanım ivmeli, yerel ve gizlilik odaklı

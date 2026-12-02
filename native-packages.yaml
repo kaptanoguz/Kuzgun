@@ -13,7 +13,7 @@ libraries:
     deb: libpipewire-0.3-0t64 | libpipewire-0.3-0
 nfpm:
   name: kuzgun
-  maintainer: Carmine Paolino <carmine@paolino.me>
+  maintainer: Oguz Kaptan <info@esoramaritime.com>
   homepage: https://github.com/kaptanoguz/Kuzgun
   description: Fast native WhatsApp client
   license: MIT
