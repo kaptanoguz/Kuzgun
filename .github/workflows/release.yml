@@ -270,9 +270,12 @@ jobs:
     name: GitHub release
     needs: [build, macos]
     # A macOS runner that never starts must not hold the Linux and Windows
-    # packages. The disk image is absent from that release; the notes drop
-    # its link. A later macOS build can be attached on its own.
-    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.macos.result == 'success' || needs.macos.result == 'failure' || needs.macos.result == 'cancelled') }}
+    # packages. Cancelling that job marks the workflow cancelled, and
+    # !cancelled() then skips this job even though the builds succeeded
+    # (0.22.2). always() still runs it. The disk image is absent from that
+    # release; the notes drop its link. A later macOS build can be attached
+    # on its own.
+    if: ${{ always() && needs.build.result == 'success' && (needs.macos.result == 'success' || needs.macos.result == 'failure' || needs.macos.result == 'cancelled') }}
     runs-on: ubuntu-latest
     environment: release-signing
     env:
@@ -339,7 +342,10 @@ jobs:
   packaging:
     permissions:
       contents: write
-    if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
+    # Same as publish: a cancelled macOS job must not skip the deb after the
+    # GitHub release exists. A bare expression is combined with success(),
+    # which is false once the workflow is marked cancelled.
+    if: ${{ always() && needs.publish.result == 'success' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') }}
     needs: publish
     uses: ./.github/workflows/packaging.yml
     with:
