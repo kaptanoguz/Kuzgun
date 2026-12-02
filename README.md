@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/images/logo.svg" alt="Kuzgun logo" width="88" height="88">
+  <img src="packaging/icons/kuzgun.png" alt="Kuzgun" width="128" height="128">
 </p>
 
 <h1 align="center">Kuzgun</h1>
