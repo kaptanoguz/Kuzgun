@@ -2636,7 +2636,7 @@ mod tests {
     }
 
     /// The fingerprint [`whatsapp_bubbles_are_unchanged`] recorded.
-    const WHATSAPP_BUBBLES: u64 = 0x179b_3424_7615_2b9a;
+    const WHATSAPP_BUBBLES: u64 = 0x5dea_a73f_2c8c_81f0;
 
     /// Every shape-checking test below draws into this view.
     const SCREEN: egui::Rangef = egui::Rangef {

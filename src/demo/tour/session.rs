@@ -344,17 +344,16 @@ pub fn respond(app: &mut App) {
 
 /// The card for a link to the sample's own site, as the worker would make it.
 fn link_preview(url: &str) -> Option<crate::model::ComposedPreview> {
-    url.contains("spotifast.rocks")
+    url.contains("example.com")
         .then(|| crate::model::ComposedPreview {
             preview: crate::model::LinkPreview {
                 url: url.to_owned(),
-                title: Some("spotifast.rocks".into()),
+                title: Some("Example Domain".into()),
                 description: Some(
-                    "Spotify, native and fast. A lightweight Spotify client written in Rust with egui."
-                        .into(),
+                    "This domain is for use in illustrative examples in documents.".into(),
                 ),
             },
-            thumbnail: Some(super::super::stock::thumbnail(super::super::stock::SPOTIFAST)),
+            thumbnail: None,
         })
 }
 

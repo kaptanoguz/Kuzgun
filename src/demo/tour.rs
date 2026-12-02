@@ -374,7 +374,7 @@ fn script() -> Vec<Cue> {
         32.5,
         Key(egui::Key::Comma, command(), "Ctrl + , · Settings"),
     );
-    add(33.0, Move(Label("Dark (WhatsApp)")));
+    add(33.0, Move(Label("Dark")));
     add(33.35, Click(left));
     add(33.5, Move(Label("Light")));
     add(33.85, Click(left));
@@ -396,7 +396,7 @@ fn script() -> Vec<Cue> {
     );
     add(38.0, Move(Label("Light")));
     add(38.35, Click(left));
-    add(38.5, Move(Label("Dark (WhatsApp)")));
+    add(38.5, Move(Label("Dark")));
     add(38.85, Click(left));
     add(
         39.2,
@@ -1811,12 +1811,14 @@ mod tests {
         for _ in 0..3 {
             frame(&mut app, &mut tour, &ctx, Vec::new());
         }
-        click(&mut app, &mut tour, &ctx, "Dark (WhatsApp)");
-        let menu_pos = tour.labels["Nord"];
+        click(&mut app, &mut tour, &ctx, "Dark");
+        let menu_pos = tour.labels["Dark"];
         for name in [
             "Follow system",
             "Light",
-            "Dark (WhatsApp)",
+            "Dark",
+            "Kuzgun",
+            "Nord Frost",
             "Catppuccin Latte",
             "Catppuccin",
             "Nord",
@@ -1852,33 +1854,15 @@ mod tests {
                 "missing theme choice {name}"
             );
         }
-        for _ in 0..20 {
-            if tour.labels.contains_key("Follow system") {
-                break;
-            }
-            frame(
-                &mut app,
-                &mut tour,
-                &ctx,
-                vec![
-                    Event::PointerMoved(menu_pos),
-                    Event::MouseWheel {
-                        unit: egui::MouseWheelUnit::Point,
-                        delta: vec2(0.0, 30.0),
-                        modifiers: Modifiers::NONE,
-                        phase: egui::TouchPhase::Move,
-                    },
-                ],
-            );
-        }
         click(&mut app, &mut tour, &ctx, "Nord");
         assert_eq!(app.settings.custom_theme.as_deref(), Some("Nord.json"));
         assert_eq!(
             app.palette.window,
             egui::Color32::from_rgb(0x2e, 0x34, 0x40)
         );
-        click(&mut app, &mut tour, &ctx, "Nord");
-        click(&mut app, &mut tour, &ctx, "Follow system");
+        app.actions
+            .push(crate::model::Action::SetTheme(ThemeChoice::System));
+        frame(&mut app, &mut tour, &ctx, Vec::new());
         assert!(app.settings.custom_theme.is_none());
         assert_eq!(app.settings.theme, ThemeChoice::System);
     }

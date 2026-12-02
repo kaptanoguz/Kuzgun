@@ -247,7 +247,7 @@ pub(super) fn script() -> Vec<Cue> {
     add(47.6, esc("Esc · Close"));
 
     for (start, text) in [
-        (1.2, "Have you seen https://spotifast.rocks yet?"),
+        (1.2, "Have you seen https://example.com yet?"),
         (8.9, CAPTION),
         (19.2, "See you at the meetup tonight"),
     ] {
