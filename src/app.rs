@@ -7243,8 +7243,10 @@ impl App {
                     == egui::Theme::Dark
             }
         };
-        let palette = self.settings.cached_palette().unwrap_or_else(|| {
-            match self.settings.theme {
+        let palette = self
+            .settings
+            .cached_palette()
+            .unwrap_or_else(|| match self.settings.theme {
                 ThemeChoice::Kuzgun => Palette::kuzgun(),
                 ThemeChoice::Oled => Palette::oled(),
                 ThemeChoice::Nord => Palette::nord(),
@@ -7265,8 +7267,7 @@ impl App {
                         Palette::light()
                     }
                 }
-            }
-        });
+            });
         if crate::theme::apply_text_rendering_change(ctx) {
             self.applied_dark = None;
         }
