@@ -63,10 +63,28 @@ jobs:
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - name: Package the published release
         if: env.VERSION != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          native-packages build --release "$VERSION" \
+          set -euo pipefail
+          version="${VERSION#v}"
+          mkdir -p dist
+          # `build --release` downloads every recipe asset, including the Mac
+          # disk image. That file is missing when no macOS runner starts, and
+          # the download then fails before any .deb exists (0.22.4). The
+          # packages only need the Linux archives.
+          gh release download "$VERSION" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "kuzgun-v${version}-*-unknown-linux-gnu.tar.gz" \
+            --pattern checksums.txt \
+            --dir dist
+          for arch in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu; do
+            test -f "dist/kuzgun-v${version}-${arch}.tar.gz"
+          done
+          (cd dist && sha256sum --ignore-missing -c checksums.txt)
+          native-packages build --version "$version" \
             --target linux-amd64 --target linux-arm64 \
-            --output dist/native-packages
+            --defer-recipes --output dist/native-packages
       - name: Package a stand-in binary
         if: env.VERSION == ''
         run: |
@@ -96,8 +114,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          native-packages publish --from dist/native-packages --to github \
-            --target linux-amd64 --target linux-arm64
+          set -euo pipefail
+          shopt -s nullglob
+          debs=(dist/native-packages/packages/linux-*/deb/*.deb)
+          if [ "${#debs[@]}" -ne 2 ]; then
+            echo "expected two .deb packages, found ${#debs[@]}" >&2
+            exit 1
+          fi
+          # A deferred build has no recipe archive, so `native-packages publish`
+          # refuses it. The release only needs the two packages.
+          gh release upload "$VERSION" "${debs[@]}" --clobber
       - uses: actions/upload-artifact@v4
         with:
           name: native-packages

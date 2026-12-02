@@ -24,11 +24,14 @@ every configured input and recipe asset under `dist/`, then run
 `native-packages build --version 1.2.3 --target linux-amd64 --target linux-arm64`. Outputs go to
 `dist/packages/1.2.3`; use `--output` for a fresh destination when rebuilding.
 
-Stable tags run the existing native build jobs first. After binaries and
-`checksums.txt` are published, the shared workflow verifies their hashes,
-builds the configured packages, and attaches them to the GitHub release.
-Configured recipes are attached as an archive. Package checksums are separate
-from the original binary checksums. PR validation never publishes.
+Stable tags run the existing native build jobs first. After the Linux
+archives and `checksums.txt` are published, the shared workflow checks those
+hashes and builds the `.deb` packages from the archives on disk. It does not
+use `native-packages build --release`: that command also downloads every
+recipe asset, including the Mac disk image, and stops when the image is
+absent. The two `.deb` files are attached with `gh release upload`. Package
+checksums are separate from the original binary checksums. PR validation
+never publishes.
 
 Review or publish an existing build with the same installed CLI:
 
@@ -104,8 +107,9 @@ PRs; release runs use their own tag. Clean Ubuntu, Debian and Fedora containers
 install and remove each package, check GUI libraries loaded with `dlopen`, and
 verify desktop and theme assets. Run the same check locally with
 `bash packaging/test-install.sh ubuntu:24.04 /path/to/native-packages-output`. The macOS job selects `macos-universal`
-from the same configuration with `--defer-recipes`, leaving Linux inputs and AUR
-recipe generation to the Linux packaging job after release assets exist.
+from the same configuration with `--defer-recipes`. The Linux packaging job
+builds the `.deb` from the published Linux archives and does not wait for the
+Mac disk image.
 
 ## Windows installer
 
