@@ -232,7 +232,7 @@ fn action(id: &str) -> Option<Action> {
         "zoom-reset" => Action::ResetZoom,
         "shortcuts" => Action::ShowDialog(Dialog::Shortcuts),
         "help" => Action::OpenUrl(
-            "https://github.com/kaptanoguz/Kuzgun/blob/main/docs/_guide/using-zapfast.md".into(),
+            "https://github.com/kaptanoguz/Kuzgun/blob/main/docs/_guide/using-kuzgun.md".into(),
         ),
         "show-window" => Action::ShowWindow,
         _ => return None,
