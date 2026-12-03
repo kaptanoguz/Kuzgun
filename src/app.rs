@@ -7011,6 +7011,7 @@ impl App {
         if !self.typing.is_empty() || self.composing {
             ctx.request_repaint_after(Duration::from_secs(1));
         }
+        self.tick_reminders(ctx);
         // A pin that has run out its seven days is no longer on the message,
         // and the worker only speaks when a pin changes. Drop it from the
         // cache the footer and the message menu read, so an expired pin stops
@@ -7026,6 +7027,154 @@ impl App {
                     .any(|row| row.id == *id && row.expires_at > stamp)
             });
         }
+    }
+
+    /// Stores a reminder for one message and says so. Nothing is sent.
+    fn set_reminder(&mut self, chat: String, message: String, when: crate::reminders::When) {
+        let due = when.due(crate::util::now(), &jiff::tz::TimeZone::system());
+        let stored = crate::reminders::upsert(
+            &mut self.account_mut().settings.reminders,
+            crate::reminders::Reminder { chat, message, due },
+        );
+        if stored {
+            self.account_mut().mark_settings_dirty();
+            self.toast(crate::i18n::gettext(self.locale, "Reminder set"));
+        } else {
+            self.toast(crate::i18n::gettext(
+                self.locale,
+                "You already have 64 reminders. Cancel one first.",
+            ));
+        }
+    }
+
+    /// Fires reminders whose time has come, on every linked account, and
+    /// asks for another frame when the next one is still ahead.
+    fn tick_reminders(&mut self, ctx: &egui::Context) {
+        let now = crate::util::now();
+        let mut soonest: Option<i64> = None;
+        let mut due = Vec::new();
+        for account in &mut self.accounts {
+            let ready = crate::reminders::take_due(&mut account.settings.reminders, now);
+            if !ready.is_empty() {
+                account.mark_settings_dirty();
+            }
+            for reminder in ready {
+                due.push((account.id.clone(), reminder));
+            }
+            if let Some(next) = crate::reminders::next_due(&account.settings.reminders) {
+                soonest = Some(soonest.map_or(next, |earliest| earliest.min(next)));
+            }
+        }
+        for (account, reminder) in due {
+            self.fire_reminder(&account, &reminder);
+        }
+        if let Some(next) = soonest {
+            let left = Duration::from_secs((next - now).max(1) as u64);
+            ctx.request_repaint_after(left);
+        }
+    }
+
+    /// Announces one reminder. The body never includes the message text.
+    /// A locked app, a locked chat, or hidden notification content leaves
+    /// out the chat name as well. The click still opens that message.
+    fn fire_reminder(
+        &mut self,
+        account_id: &crate::model::AccountId,
+        reminder: &crate::reminders::Reminder,
+    ) {
+        let Some(index) = self
+            .accounts
+            .iter()
+            .position(|account| &account.id == account_id)
+        else {
+            return;
+        };
+        let chat_locked = self.accounts[index]
+            .chats
+            .iter()
+            .find(|chat| chat.id == reminder.chat)
+            .is_some_and(|chat| chat.locked);
+        let detail = crate::reminders::shows_detail(
+            self.app_lock.is_locked(),
+            self.settings.notification_content,
+            chat_locked,
+        );
+        let name = detail.then(|| self.reminder_chat_name(index, &reminder.chat));
+        let body = crate::i18n::gettext(self.locale, "Reminder").into_owned();
+        if !self.app_lock.is_locked() {
+            let toast = match name.as_deref() {
+                Some(name) => {
+                    crate::i18n::gettext(self.locale, "Reminder: {name}").replace("{name}", name)
+                }
+                None => body.clone(),
+            };
+            self.toast(toast);
+        }
+        let looking = !self.window_hidden
+            && self.window_focused
+            && !self.app_lock.is_locked()
+            && self.accounts[index].open_chat.as_deref() == Some(reminder.chat.as_str());
+        if looking {
+            return;
+        }
+        let (title, body) = match name {
+            Some(name) => (name, body),
+            None => ("Kuzgun".to_owned(), body),
+        };
+        let picture = detail
+            .then(|| {
+                self.accounts[index]
+                    .avatars
+                    .get(&reminder.chat)
+                    .and_then(|path| path.clone())
+            })
+            .flatten();
+        let sound = notification_sound(&self.settings, None, false, false);
+        let waker = self.waker.clone();
+        let target = crate::notify::NotificationTarget {
+            account: account_id.clone(),
+            chat: reminder.chat.clone(),
+            message: Some(reminder.message.clone()),
+        };
+        self.notifications.show(
+            title,
+            body,
+            picture,
+            sound,
+            target,
+            std::sync::Arc::clone(&self.notification_opens),
+            move || waker.wake(),
+            false,
+        );
+        self.wants_attention = true;
+    }
+
+    /// The name a reminder may show for a chat on `account`. A locked chat
+    /// has already been excluded by the caller.
+    fn reminder_chat_name(&self, account: usize, chat_id: &str) -> String {
+        if account == self.active {
+            return self.chat_title_of(chat_id);
+        }
+        let account = &self.accounts[account];
+        let Some(chat) = account.chats.iter().find(|chat| chat.id == chat_id) else {
+            return crate::i18n::gettext(self.locale, "Reminder").into_owned();
+        };
+        if chat.is_group() {
+            let name = chat.name.trim();
+            return if name.is_empty() {
+                "Group".to_owned()
+            } else {
+                chat.name.clone()
+            };
+        }
+        account
+            .contacts
+            .get(chat_id)
+            .and_then(|contact| contact.full_name.clone())
+            .filter(|name| !name.trim().is_empty())
+            .or_else(|| chat.phone().map(crate::util::phone))
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| crate::i18n::gettext(self.locale, "Reminder").into_owned())
     }
 
     fn inspect_update(&mut self) {
@@ -8202,6 +8351,25 @@ impl App {
                     message,
                     starred,
                 });
+            }
+            Action::SetReminder {
+                chat,
+                message,
+                when,
+            } => self.set_reminder(chat, message, when),
+            Action::CancelReminder { chat, message } => {
+                let removed = crate::reminders::cancel(
+                    &mut self.account_mut().settings.reminders,
+                    &chat,
+                    &message,
+                );
+                if removed {
+                    self.account_mut().mark_settings_dirty();
+                }
+            }
+            Action::TogglePrivacyBlur => {
+                self.settings.privacy_blur = !self.settings.privacy_blur;
+                self.mark_settings_dirty();
             }
             Action::ToggleForwardRecipient(id) => {
                 if !matches!(self.dialog, Some(Dialog::Forward { .. }))
@@ -27194,5 +27362,52 @@ mod app_lock_tests {
         assert!(!actions.contains(&Action::FocusComposer));
         let mut app = app_with(settings(None));
         assert!(!press(&mut app).contains(&Action::LockApp));
+    }
+
+    #[test]
+    fn a_due_reminder_notifies_once_and_hides_the_chat_when_content_is_off() {
+        let ctx = egui::Context::default();
+        let mut app = app_with(Settings::default());
+        let chat_id = "15550001111@s.whatsapp.net";
+        app.chats
+            .push(crate::model::Chat::new(chat_id.into(), "Ada".into()));
+        app.account_mut()
+            .settings
+            .reminders
+            .push(crate::reminders::Reminder {
+                chat: chat_id.into(),
+                message: "m1".into(),
+                due: 0,
+            });
+        app.tick_reminders(&ctx);
+        assert!(app.account().settings.reminders.is_empty());
+        assert_eq!(app.notifications.shown.len(), 1);
+        assert_eq!(app.notifications.shown[0].title, "Ada");
+        assert_eq!(app.notifications.shown[0].body, "Reminder");
+        assert!(
+            app.toasts
+                .iter()
+                .any(|toast| toast.message == "Reminder: Ada")
+        );
+
+        app.account_mut()
+            .settings
+            .reminders
+            .push(crate::reminders::Reminder {
+                chat: chat_id.into(),
+                message: "later".into(),
+                due: i64::MAX,
+            });
+        app.tick_reminders(&ctx);
+        assert_eq!(app.account().settings.reminders.len(), 1);
+        assert_eq!(app.notifications.shown.len(), 1);
+
+        app.settings.notification_content = false;
+        app.account_mut().settings.reminders[0].due = 0;
+        app.tick_reminders(&ctx);
+        let last = app.notifications.shown.last().unwrap();
+        assert_eq!(last.title, "Kuzgun");
+        assert_eq!(last.body, "Reminder");
+        assert!(app.account().settings.reminders.is_empty());
     }
 }

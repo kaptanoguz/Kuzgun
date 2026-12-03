@@ -4124,3 +4124,38 @@ msgstr "Invio invia"
 
 #~ msgid "Next pinned message"
 #~ msgstr "Messaggio fissato successivo"
+
+msgid "Remind me"
+msgstr "Ricordamelo"
+
+msgid "In 15 minutes"
+msgstr "Tra 15 minuti"
+
+msgid "In 1 hour"
+msgstr "Tra 1 ora"
+
+msgid "Tomorrow"
+msgstr "Domani"
+
+msgid "Cancel reminder"
+msgstr "Annulla promemoria"
+
+msgid "Reminder set"
+msgstr "Promemoria impostato"
+
+msgid "You already have 64 reminders. Cancel one first."
+msgstr "Hai già 64 promemoria. Annullane uno prima."
+
+msgid "Reminder"
+msgstr "Promemoria"
+
+#, rust-format
+msgid "Reminder: {name}"
+msgstr "Promemoria: {name}"
+
+msgid "After 5 minutes"
+msgstr "Dopo 5 minuti"
+
+msgid "After 30 minutes"
+msgstr "Dopo 30 minuti"
+

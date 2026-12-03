@@ -3042,6 +3042,19 @@ pub enum Action {
         message: String,
         starred: bool,
     },
+    /// Reminds the reader about one message. Nothing is sent.
+    SetReminder {
+        chat: ChatId,
+        message: String,
+        when: crate::reminders::When,
+    },
+    /// Drops a reminder for one message, if one was set.
+    CancelReminder {
+        chat: ChatId,
+        message: String,
+    },
+    /// Hides or shows names, previews, and photos in the chat list.
+    TogglePrivacyBlur,
     /// Opens the attachment picker for the current chat. With `documents`
     /// the picked files go as documents, pictures included.
     Attach {

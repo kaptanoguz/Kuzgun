@@ -2653,6 +2653,8 @@ struct View<'a> {
     starred: Option<&'a HashSet<String>>,
     /// Ids of this chat's pinned messages, for the menu and the bubble mark.
     pins: Option<&'a HashSet<String>>,
+    /// Ids of this chat's messages that have a reminder set.
+    reminders: Option<&'a HashSet<String>>,
     /// Active pins of this chat, for the notices in the transcript.
     pin_notices: &'a [crate::archive::Pinned],
     reaction: Option<&'a str>,
@@ -3085,6 +3087,14 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
     // reader is attached, like the rows' labels, once the list's node exists.
     let list_label =
         || crate::a11y::messages_list_label(app.locale, &app.chat_title(chat), chat.is_group());
+    let reminder_ids: HashSet<String> = app
+        .account()
+        .settings
+        .reminders
+        .iter()
+        .filter(|reminder| reminder.chat == chat.id)
+        .map(|reminder| reminder.message.clone())
+        .collect();
     let view = View {
         palette,
         locale: app.locale,
@@ -3111,6 +3121,7 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
             .map(|(_, message)| message.as_str()),
         starred: app.stars.get(&chat.id),
         pins: app.pins.get(&chat.id),
+        reminders: Some(&reminder_ids),
         pin_notices: app
             .chat_pins
             .get(&chat.id)
@@ -7033,6 +7044,11 @@ fn message_menu_labels(locale: crate::i18n::Locale) -> Vec<String> {
         gettext(locale, "Pin message"),
         gettext(locale, "Unpin message"),
         gettext(locale, "Forward"),
+        gettext(locale, "Remind me"),
+        gettext(locale, "In 15 minutes"),
+        gettext(locale, "In 1 hour"),
+        gettext(locale, "Tomorrow"),
+        gettext(locale, "Cancel reminder"),
         gettext(locale, "Open in the viewer"),
         gettext(locale, "Select"),
         gettext(locale, "Copy text"),
@@ -7087,6 +7103,14 @@ pub(crate) fn list_menu(
         .then(|| message.id.clone())
         .into_iter()
         .collect();
+    let reminder_ids: HashSet<String> = app
+        .account()
+        .settings
+        .reminders
+        .iter()
+        .filter(|reminder| reminder.chat == chat.id)
+        .map(|reminder| reminder.message.clone())
+        .collect();
     let names_or = |id: &str, hint: Option<&str>| app.display_name_or(id, hint);
     let mention_names = |id: &str| app.mention_name(id);
     let avatars = HashMap::new();
@@ -7125,6 +7149,7 @@ pub(crate) fn list_menu(
         starred: marks.starred.then_some(&stars),
         pins: app.pins.get(&message.chat),
         pin_notices: &[],
+        reminders: Some(&reminder_ids),
     };
     context_menu(ui, &view, message, MenuOrigin::List, actions);
 }
@@ -7245,6 +7270,53 @@ fn selection_delete_items(
             }));
         }
     }
+}
+
+/// Remind me, with the three times, and cancel when one is already set.
+fn reminder_menu(ui: &mut egui::Ui, view: &View<'_>, message: &Message, actions: &mut Vec<Action>) {
+    let locale = view.locale;
+    let reminded = view.reminders.is_some_and(|ids| ids.contains(&message.id));
+    let quarter = crate::i18n::gettext(locale, "In 15 minutes");
+    let hour = crate::i18n::gettext(locale, "In 1 hour");
+    let tomorrow = crate::i18n::gettext(locale, "Tomorrow");
+    let cancel = crate::i18n::gettext(locale, "Cancel reminder");
+    let mut items = vec![quarter.as_ref(), hour.as_ref(), tomorrow.as_ref()];
+    if reminded {
+        items.push(cancel.as_ref());
+    }
+    let chat = view.chat.id.clone();
+    let id = message.id.clone();
+    widgets::submenu(
+        ui,
+        &view.palette,
+        Icon::Clock,
+        &crate::i18n::gettext(locale, "Remind me"),
+        &items,
+        |ui| {
+            let choices = [
+                (quarter.as_ref(), crate::reminders::When::FifteenMinutes),
+                (hour.as_ref(), crate::reminders::When::OneHour),
+                (tomorrow.as_ref(), crate::reminders::When::Tomorrow),
+            ];
+            for (label, when) in choices {
+                if widgets::menu_item(ui, &view.palette, None, label) {
+                    actions.push(Action::SetReminder {
+                        chat: chat.clone(),
+                        message: id.clone(),
+                        when,
+                    });
+                    ui.close();
+                }
+            }
+            if reminded && widgets::menu_item(ui, &view.palette, None, cancel.as_ref()) {
+                actions.push(Action::CancelReminder {
+                    chat: chat.clone(),
+                    message: id.clone(),
+                });
+                ui.close();
+            }
+        },
+    );
 }
 
 /// Offers actions supported by the selected message, including private replies for eligible group senders.
@@ -7415,6 +7487,12 @@ fn context_menu(
         )
     {
         actions.push(forward_action(chat, &message.id));
+    }
+    if !matches!(
+        message.content,
+        Content::Revoked | Content::DisappearingTimer { .. }
+    ) {
+        reminder_menu(ui, view, message, actions);
     }
     // A photo opens the viewer on its own click; a clip plays in its bubble
     // there, so this is how the album is reached from a chat that holds no
@@ -12845,6 +12923,7 @@ mod tests {
             starred: None,
             pins: None,
             pin_notices: &[],
+            reminders: None,
         };
         check(&view);
     }
@@ -13523,14 +13602,25 @@ mod reaction_tests {
         {
             assert!(measured.contains(label), "menu width leaves out {label}");
         }
-        // The fixtures reach every entry a list row's menu can show. A private
-        // reply starts from the group on screen, so only the chat offers it.
+        // The fixtures reach every entry a list row's menu can show, except a
+        // private reply (it starts from the group on screen) and the reminder
+        // times (they live in a submenu this fixture does not open). The
+        // parent row, Remind me, is drawn.
         let undrawn: Vec<&str> = measured
             .iter()
             .map(String::as_str)
             .filter(|label| !labels.iter().any(|drawn| drawn == label))
             .collect();
-        assert_eq!(undrawn, ["Reply privately"]);
+        assert_eq!(
+            undrawn,
+            [
+                "Reply privately",
+                "In 15 minutes",
+                "In 1 hour",
+                "Tomorrow",
+                "Cancel reminder",
+            ]
+        );
         // Hover texts are not in the accessibility tree (React with any
         // emoji is, as its button's name).
         labels.extend(["React with any emoji".into(), "Remove your reaction".into()]);

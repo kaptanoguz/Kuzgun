@@ -195,20 +195,28 @@ others arrive the same way. A pin leaves when it expires, and a message
 deleted here or for everyone stops being a pin, even if its pin arrives
 again later.
 
+## Reminders
+
+Right-click a message and choose **Remind me**, then **In 15 minutes**, **In
+1 hour**, or **Tomorrow** (09:00 your time, the next day). Kuzgun keeps the
+reminder on this computer and, when it is due, shows a desktop notification
+and a note in the window. The notification says **Reminder** and the chat's
+name. It does not include the message text. Clicking it opens that message.
+Choosing a time again moves the same reminder. **Cancel reminder** drops it.
+Nothing is sent, and a reminder still notifies when chat notifications are
+off, because you asked for that one. Behind the app lock, when **Show
+message content in notifications** is off, or for a locked chat, the
+notification says only **Reminder**.
+
 ## Stickers
 
 The sticker tab works like WhatsApp's: a row of tabs holds **Recent**
 (the clock), **Favorites** (the star), each of your packs, and **+** for
 adding more. Kuzgun adds **Received** (the speech bubble) after Favorites.
-<<<<<<< HEAD
-Click a WebP sticker to send it. Animated stickers play on hover.
-Lottie (`.was`) stickers received from WhatsApp also play here; sending
-and favoriting `.was` require native wire-format support and are not offered.
-||||||| ccac2c45
-Click a sticker to send it. Animated stickers play on hover.
-=======
-Click a sticker to send it; the picker stays open for the next one. Animated stickers play on hover.
->>>>>>> origin/main
+Click a sticker to send it; the picker stays open for the next one. Animated
+stickers play on hover. Lottie (`.was`) stickers received from WhatsApp also
+play here; sending and favoriting `.was` require native wire-format support
+and are not offered.
 
 **Recent** holds the stickers you sent, not the ones you received.
 Right-click one to take it out of Recent here and on your phone. A sticker
@@ -959,6 +967,10 @@ chat**, and the button beside it (`Ctrl+B`), which hides the list: the chats'
 avatars then fill the rail between its top and bottom buttons. Unread chats
 show their badge, hovering names a chat, clicking opens it, and `Ctrl+B` or
 the button under **Calls** brings the full list back.
+`Ctrl+Shift+B` (Command+Shift+B on macOS) hides names, message previews, and
+photos in the chat list, including those avatars, until you press it again.
+Times and unread counts stay, and the open conversation stays readable. The
+choice is remembered.
 In a short window, scroll the rail to reach its lower buttons. Tab and
 Shift+Tab bring the focused button into view, too.
 

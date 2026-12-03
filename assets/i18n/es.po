@@ -4123,3 +4123,38 @@ msgstr "Intro envía"
 
 #~ msgid "Next pinned message"
 #~ msgstr "Siguiente mensaje fijado"
+
+msgid "Remind me"
+msgstr "Recordarme"
+
+msgid "In 15 minutes"
+msgstr "En 15 minutos"
+
+msgid "In 1 hour"
+msgstr "En 1 hora"
+
+msgid "Tomorrow"
+msgstr "Mañana"
+
+msgid "Cancel reminder"
+msgstr "Cancelar recordatorio"
+
+msgid "Reminder set"
+msgstr "Recordatorio creado"
+
+msgid "You already have 64 reminders. Cancel one first."
+msgstr "Ya tienes 64 recordatorios. Cancela uno primero."
+
+msgid "Reminder"
+msgstr "Recordatorio"
+
+#, rust-format
+msgid "Reminder: {name}"
+msgstr "Recordatorio: {name}"
+
+msgid "After 5 minutes"
+msgstr "Tras 5 minutos"
+
+msgid "After 30 minutes"
+msgstr "Tras 30 minutos"
+

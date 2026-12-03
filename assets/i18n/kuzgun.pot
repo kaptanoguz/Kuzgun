@@ -3871,3 +3871,48 @@ msgstr ""
 #: src/a11y.rs:362
 msgid "not sent"
 msgstr ""
+
+#: src/ui/conversation.rs
+msgid "Remind me"
+msgstr ""
+
+#: src/ui/conversation.rs
+msgid "In 15 minutes"
+msgstr ""
+
+#: src/ui/conversation.rs
+msgid "In 1 hour"
+msgstr ""
+
+#: src/ui/conversation.rs
+msgid "Tomorrow"
+msgstr ""
+
+#: src/ui/conversation.rs
+msgid "Cancel reminder"
+msgstr ""
+
+#: src/app.rs
+msgid "Reminder set"
+msgstr ""
+
+#: src/app.rs
+msgid "You already have 64 reminders. Cancel one first."
+msgstr ""
+
+#: src/app.rs
+msgid "Reminder"
+msgstr ""
+
+#: src/app.rs
+#, rust-format
+msgid "Reminder: {name}"
+msgstr ""
+
+#: src/settings.rs
+msgid "After 5 minutes"
+msgstr ""
+
+#: src/settings.rs
+msgid "After 30 minutes"
+msgstr ""
