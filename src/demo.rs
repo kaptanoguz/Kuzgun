@@ -22685,6 +22685,7 @@ mod tests {
         app: &App,
         ctx: &egui::Context,
         shapes: &[egui::epaint::ClippedShape],
+        page: &str,
     ) {
         let rect = ring(ctx).expect("a visible focus border at every stop");
         let outline = ctx.memory(|memory| memory.focused()).and_then(|id| {
@@ -22695,6 +22696,15 @@ mod tests {
         } else {
             app.palette.accent
         };
+        // An inner or outer border sits on the focus rect, inset or outset by
+        // a point or two. Another accent stroke can cross that rect without
+        // being a second border: the reaction chip in the chat behind a
+        // dialog, for one.
+        fn border_of(stroke: egui::Rect, focus: egui::Rect) -> bool {
+            let min = (stroke.min - focus.min).abs();
+            let max = (stroke.max - focus.max).abs();
+            min.x <= 4.0 && min.y <= 4.0 && max.x <= 4.0 && max.y <= 4.0
+        }
         fn borders(shape: &egui::Shape, rect: egui::Rect, accent: egui::Color32) -> usize {
             match shape {
                 egui::Shape::Vec(shapes) => shapes
@@ -22703,7 +22713,7 @@ mod tests {
                     .sum(),
                 egui::Shape::Rect(shape)
                     if shape.stroke.color == accent
-                        && shape.rect.intersects(rect)
+                        && border_of(shape.rect, rect)
                         && shape.stroke.width > 0.0 =>
                 {
                     assert_eq!(shape.rect, rect, "no second inner or outer border");
@@ -22720,14 +22730,19 @@ mod tests {
             if found > 0 {
                 assert!(
                     shape.clip_rect.contains_rect(rect),
-                    "unclipped border: {rect:?} in {:?}, stop {:?}",
+                    "unclipped border: {rect:?} in {:?}, {page}, stop {:?}",
                     shape.clip_rect,
                     focused_stop(ctx)
                 );
             }
             count += found;
         }
-        assert_eq!(count, 1, "exactly one focus border");
+        assert_eq!(
+            count,
+            1,
+            "exactly one focus border on {page}, stop {:?}",
+            focused_stop(ctx)
+        );
     }
 
     #[test]
@@ -22838,7 +22853,7 @@ mod tests {
                         Some(expected[index]),
                         "step {step}, backwards {backwards}"
                     );
-                    assert_single_focus_border(&app, &ctx, &shapes);
+                    assert_single_focus_border(&app, &ctx, &shapes, "main-tab");
                     assert_eq!(
                         ctx.data(|data| data.get_temp::<egui::Rect>(bubble_rect)),
                         Some(initial_rect),
@@ -22970,7 +22985,7 @@ mod tests {
                         ctx.read_response(id).unwrap().layer_id.order >= egui::Order::Foreground,
                         "{page}: focus stays in the dialog"
                     );
-                    assert_single_focus_border(&app, &ctx, &shapes);
+                    assert_single_focus_border(&app, &ctx, &shapes, page);
                 }
             }
         }
