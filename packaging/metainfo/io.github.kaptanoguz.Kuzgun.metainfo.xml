@@ -37,6 +37,9 @@
     <control>keyboard</control>
   </supports>
   <releases>
+    <release version="0.22.6" date="2026-12-03">
+      <url>https://github.com/kaptanoguz/Kuzgun/releases/tag/v0.22.6</url>
+    </release>
     <release version="0.22.5" date="2026-12-02">
       <url>https://github.com/kaptanoguz/Kuzgun/releases/tag/v0.22.5</url>
     </release>
