@@ -9,10 +9,12 @@
 #
 # `plan` reads the freshly built SITE_DIR: the key file at its root (a
 # 32-character hex name whose content is the same key), and sitemap.xml
-# (a sitemap index is followed into its child sitemaps). It compares that
-# sitemap with the one still live on the site and keeps the URLs that are
-# new or whose <lastmod> changed. When the live site does not serve the key
-# yet, it is the first run, and every sitemap URL is kept.
+# (a sitemap index is followed into its child sitemaps). The key and the
+# sitemap are published at that site root, which may be a project path
+# such as /Kuzgun rather than the host root. It compares that sitemap
+# with the one still live on the site and keeps the URLs that are new or
+# whose <lastmod> changed. When the live site does not serve the key yet,
+# it is the first run, and every sitemap URL is kept.
 #
 # `snapshot` is for a site whose sitemap only exists once deployed (a Rails
 # app, say): it records the live sitemap before the deploy, and `submit`
@@ -49,14 +51,19 @@ module IndexNow
 
     host = URI(built.keys.first).host
     built.select! { |url, _| URI(url).host == host }
-    key_location = "https://#{host}/#{key}.txt"
+    raise Error, "#{site_dir}/sitemap.xml lists no URLs on #{host}" if built.empty?
+
+    root = site_root(built.keys)
+    key_location = "#{root}/#{key}.txt"
+    sitemap_url = "#{root}/sitemap.xml"
 
     first_run = fetch(key_location)&.strip != key
-    live = first_run ? {} : live_sitemap(host)
+    live = first_run ? {} : live_sitemap(sitemap_url)
     urls = built.reject { |url, lastmod| live.key?(url) && live[url] == lastmod }.keys
 
     plan = {
-      'host' => host, 'key' => key, 'keyLocation' => key_location,
+      'host' => URI(root).host, 'key' => key, 'keyLocation' => key_location,
+      'sitemapUrl' => sitemap_url,
       'sitemapDigest' => Digest::SHA256.hexdigest(File.read(File.join(site_dir, 'sitemap.xml'))),
       'firstRun' => first_run, 'urlList' => urls
     }
@@ -68,10 +75,11 @@ module IndexNow
     raise Error, "#{key.inspect} is not a 32-character hex IndexNow key" unless "#{key}.txt".match?(KEY_FILE)
 
     key_location = "https://#{host}/#{key}.txt"
+    sitemap_url = "https://#{host}/sitemap.xml"
     first_run = fetch(key_location)&.strip != key
     plan = {
-      'host' => host, 'key' => key, 'keyLocation' => key_location, 'firstRun' => first_run,
-      'before' => first_run ? {} : live_sitemap(host)
+      'host' => host, 'key' => key, 'keyLocation' => key_location, 'sitemapUrl' => sitemap_url,
+      'firstRun' => first_run, 'before' => first_run ? {} : live_sitemap(sitemap_url)
     }
     File.write(plan_file, JSON.pretty_generate(plan))
     puts "IndexNow: recorded #{plan['before'].size} live sitemap URLs for #{host}#{' (first run)' if first_run}"
@@ -81,8 +89,8 @@ module IndexNow
     plan = JSON.parse(File.read(plan_file))
     if plan.key?('before')
       wait_until_live(plan)
-      after = live_sitemap(plan['host']).select { |url, _| URI(url).host == plan['host'] }
-      raise Error, "https://#{plan['host']}/sitemap.xml lists no URLs after the deploy" if after.empty?
+      after = live_sitemap(sitemap_url_of(plan)).select { |url, _| URI(url).host == plan['host'] }
+      raise Error, "#{sitemap_url_of(plan)} lists no URLs after the deploy" if after.empty?
 
       before = plan['before']
       plan['urlList'] = after.reject { |url, lastmod| before.key?(url) && before[url] == lastmod }.keys
@@ -158,8 +166,28 @@ module IndexNow
     File.file?(path) ? File.read(path) : nil
   end
 
-  def live_sitemap(host)
-    xml = fetch("https://#{host}/sitemap.xml")
+  # Longest directory shared by the sitemap URLs. A project site at
+  # https://host/Kuzgun/ keeps that path; a site at the host root does not.
+  def site_root(urls)
+    raise Error, 'sitemap lists no URLs' if urls.empty?
+
+    host = URI(urls.first).host
+    prefix = urls.map { |url| URI(url).path }.reduce do |left, right|
+      n = 0
+      n += 1 while n < left.length && n < right.length && left[n] == right[n]
+      left[0, n]
+    end
+    slash = prefix.rindex('/')
+    path = slash ? prefix[0, slash] : ''
+    "https://#{host}#{path}"
+  end
+
+  def sitemap_url_of(plan)
+    plan['sitemapUrl'] || "https://#{plan['host']}/sitemap.xml"
+  end
+
+  def live_sitemap(sitemap_url)
+    xml = fetch(sitemap_url)
     return {} unless xml
 
     parse(xml) { |url| fetch(url) }
@@ -167,7 +195,7 @@ module IndexNow
 
   def wait_until_live(plan)
     deadline = Time.now + WAIT_SECONDS
-    sitemap_url = "https://#{plan['host']}/sitemap.xml"
+    sitemap_url = sitemap_url_of(plan)
     loop do
       key_live = fetch(plan['keyLocation'])&.strip == plan['key']
       sitemap_live = true
