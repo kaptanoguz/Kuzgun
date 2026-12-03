@@ -5,8 +5,11 @@ release_app_name: Kuzgun
 description: A fast, lightweight WhatsApp app for Linux, macOS, and Windows.
 lang: en-US
 timezone: Europe/Berlin
-url: https://github.com/kaptanoguz/Kuzgun
-baseurl: ""
+# GitHub Pages serves this project at /Kuzgun on the user site. `url` is
+# only the host: putting the repository path here made every sitemap URL
+# start at github.com, so IndexNow looked for its key on the wrong site.
+url: https://kaptanoguz.github.io
+baseurl: /Kuzgun
 logo: /assets/images/logo.svg
 image: /screenshot.png
 
