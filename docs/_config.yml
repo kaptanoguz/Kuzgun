@@ -53,6 +53,11 @@ defaults:
 jekyll_vitepress:
   versions:
     next: true
+  # Stable pages are built from the newest release tag, which still records
+  # the repository URL. Point that build at GitHub Pages before Jekyll runs.
+  build:
+    before_build:
+      - ruby ../.github/scripts/docs-pages-url.rb
   seo:
     page_type: TechArticle
     image:
