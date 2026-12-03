@@ -105,6 +105,12 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
         if let Some(archive) = archive {
             key(Modifiers::COMMAND, Key::E, archive);
         }
+        // Before Ctrl+B: that binding also matches Ctrl+Shift+B.
+        key(
+            Modifiers::COMMAND | Modifiers::SHIFT,
+            Key::B,
+            Action::TogglePrivacyBlur,
+        );
         key(Modifiers::COMMAND, Key::B, Action::ToggleSidebar);
         key(Modifiers::COMMAND, Key::Comma, Action::ToggleSettings);
         key(Modifiers::COMMAND, Key::Q, Action::Quit);
@@ -1102,6 +1108,10 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ),
     ("Ctrl+C", "Copy the selected messages"),
     ("Ctrl+B", "Collapse or expand the chat list"),
+    (
+        "Ctrl+Shift+B",
+        "Hide or show names and previews in the chat list",
+    ),
     (
         "Ctrl+End",
         "Jump to the newest message (when the input is empty)",
@@ -2695,5 +2705,22 @@ mod tests {
             assert!(press(&mut app, &ctx, key, Modifiers::NONE));
             assert!(app.actions.is_empty());
         }
+    }
+
+    #[test]
+    fn ctrl_shift_b_blurs_the_list_and_ctrl_b_still_collapses_it() {
+        let (_root, mut app, _) = app_with_chats(1);
+        let ctx = egui::Context::default();
+        app.actions.clear();
+        press(
+            &mut app,
+            &ctx,
+            Key::B,
+            Modifiers::COMMAND | Modifiers::SHIFT,
+        );
+        assert_eq!(app.actions, vec![Action::TogglePrivacyBlur]);
+        app.actions.clear();
+        press(&mut app, &ctx, Key::B, Modifiers::COMMAND);
+        assert_eq!(app.actions, vec![Action::ToggleSidebar]);
     }
 }

@@ -4118,3 +4118,38 @@ msgstr "Enter untuk mengirim"
 #, fuzzy
 #~ msgid "Next pinned message"
 #~ msgstr "{} pesan belum dibaca"
+
+msgid "Remind me"
+msgstr "Ingatkan saya"
+
+msgid "In 15 minutes"
+msgstr "Dalam 15 menit"
+
+msgid "In 1 hour"
+msgstr "Dalam 1 jam"
+
+msgid "Tomorrow"
+msgstr "Besok"
+
+msgid "Cancel reminder"
+msgstr "Batalkan pengingat"
+
+msgid "Reminder set"
+msgstr "Pengingat disetel"
+
+msgid "You already have 64 reminders. Cancel one first."
+msgstr "Anda sudah punya 64 pengingat. Batalkan satu terlebih dahulu."
+
+msgid "Reminder"
+msgstr "Pengingat"
+
+#, rust-format
+msgid "Reminder: {name}"
+msgstr "Pengingat: {name}"
+
+msgid "After 5 minutes"
+msgstr "Setelah 5 menit"
+
+msgid "After 30 minutes"
+msgstr "Setelah 30 menit"
+

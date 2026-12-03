@@ -1747,9 +1747,25 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
             widgets::line(ui, "", theme::regular(13.0), preview_color, 1.0, 1)
         };
         preview.paint(ui, pos2(x, line_y), preview_color);
+        if app.settings.privacy_blur {
+            let name = Rect::from_min_max(
+                pos2(left, name_top + 3.0),
+                pos2(
+                    (right - stamp_galley.size().x - 8.0).max(left),
+                    name_top + 17.0,
+                ),
+            );
+            let preview_bar = Rect::from_min_max(
+                pos2(left, line_y + 2.0),
+                pos2(badge_right.max(left), line_y + 16.0),
+            );
+            cover_list_identity(ui, &palette, avatar_rect, name, preview_bar);
+        }
     }
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
-    if let Some((area, prefix, full)) = full_preview {
+    if !app.settings.privacy_blur
+        && let Some((area, prefix, full)) = full_preview
+    {
         full_preview_tooltip(app, ui, &chat.id, area, &prefix, &full);
     }
     if response.clicked() {
@@ -2085,6 +2101,13 @@ fn compact_row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response 
                 palette.accent,
             );
         }
+        if app.settings.privacy_blur {
+            ui.painter().circle_filled(
+                avatar_rect.center(),
+                avatar_rect.width() / 2.0,
+                opaque(palette.surface_hover),
+            );
+        }
         if chat.looks_unread() {
             // Top right, clear of the disappearing-messages timer in the
             // bottom right corner. A muted chat's badge is dimmed, as in the
@@ -2101,13 +2124,38 @@ fn compact_row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response 
     }
     ui.ctx()
         .data_mut(|data| data.insert_temp(compact_chat_id(&chat.id), response.rect));
-    let response = response
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(title);
+    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    let response = if app.settings.privacy_blur {
+        response
+    } else {
+        response.on_hover_text(title)
+    };
     if response.clicked() {
         app.actions.push(Action::OpenChat(chat.id.clone()));
     }
     response
+}
+
+/// Covers a chat row's photo, name, and preview while privacy blur is on.
+///
+/// The row is still drawn underneath, then painted over, so a screenshot of
+/// the finished frame does not show who wrote or what. Times and unread
+/// counts stay, which is what the reader needs to pick a chat.
+fn cover_list_identity(ui: &egui::Ui, palette: &Palette, avatar: Rect, name: Rect, preview: Rect) {
+    ui.painter().circle_filled(
+        avatar.center(),
+        avatar.width() / 2.0,
+        opaque(palette.surface_hover),
+    );
+    let bar = opaque(palette.outline);
+    ui.painter()
+        .rect_filled(name, egui::CornerRadius::same(4), bar);
+    ui.painter()
+        .rect_filled(preview, egui::CornerRadius::same(4), bar);
+}
+
+fn opaque(color: egui::Color32) -> egui::Color32 {
+    egui::Color32::from_rgb(color.r(), color.g(), color.b())
 }
 
 /// Centre of the unread badge on a collapsed avatar. A "99+" badge, the

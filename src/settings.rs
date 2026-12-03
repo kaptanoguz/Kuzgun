@@ -341,24 +341,35 @@ impl WallpaperColor {
     }
 }
 
-/// How long ZapFast may go without input before the app lock locks it:
-/// WhatsApp Web's three choices.
+/// How long Kuzgun may go without input before the app lock locks it.
+/// The 1 minute, 15 minute, and 1 hour choices match WhatsApp Web; 5 and
+/// 30 minutes sit between them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AutoLock {
     OneMinute,
+    FiveMinutes,
     #[default]
     FifteenMinutes,
+    ThirtyMinutes,
     OneHour,
 }
 
 impl AutoLock {
-    pub const ALL: [AutoLock; 3] = [Self::OneMinute, Self::FifteenMinutes, Self::OneHour];
+    pub const ALL: [AutoLock; 5] = [
+        Self::OneMinute,
+        Self::FiveMinutes,
+        Self::FifteenMinutes,
+        Self::ThirtyMinutes,
+        Self::OneHour,
+    ];
 
     pub fn duration(self) -> std::time::Duration {
         std::time::Duration::from_secs(match self {
             Self::OneMinute => 60,
+            Self::FiveMinutes => 5 * 60,
             Self::FifteenMinutes => 15 * 60,
+            Self::ThirtyMinutes => 30 * 60,
             Self::OneHour => 60 * 60,
         })
     }
@@ -366,7 +377,9 @@ impl AutoLock {
     pub fn label(self, locale: crate::i18n::Locale) -> std::borrow::Cow<'static, str> {
         match self {
             Self::OneMinute => crate::i18n::gettext(locale, "After 1 minute"),
+            Self::FiveMinutes => crate::i18n::gettext(locale, "After 5 minutes"),
             Self::FifteenMinutes => crate::i18n::gettext(locale, "After 15 minutes"),
+            Self::ThirtyMinutes => crate::i18n::gettext(locale, "After 30 minutes"),
             Self::OneHour => crate::i18n::gettext(locale, "After 1 hour"),
         }
     }
@@ -506,6 +519,10 @@ pub struct Settings {
     /// Notifications name the chat and sender and show the message. Off,
     /// every one says only "New message", as behind the app lock.
     pub notification_content: bool,
+    /// Hides names, message previews, and photos in the chat list. The open
+    /// conversation stays readable. Toggled with Ctrl+Shift+B.
+    #[serde(default)]
+    pub privacy_blur: bool,
     /// Sound for new messages, in one-to-one chats and groups alike.
     pub message_sound: NotificationSound,
     /// Sound for group messages that mention us or reply to one of ours, as
@@ -603,6 +620,7 @@ impl Default for Settings {
             keep_running_in_background: true,
             notifications: true,
             notification_content: true,
+            privacy_blur: false,
             message_sound: NotificationSound::Receive,
             mention_sound: NotificationSound::Alert,
             group_sounds: true,
@@ -864,6 +882,10 @@ pub struct AccountSettings {
     /// The chip the Calls page last showed, as
     /// [`crate::model::CallFilter::key`] writes it; `None` shows every call.
     pub call_filter: Option<String>,
+    /// Reminders this account still has to fire. The message body is not
+    /// stored; a click opens the message.
+    #[serde(default)]
+    pub reminders: Vec<crate::reminders::Reminder>,
 }
 
 impl Default for AccountSettings {
@@ -880,6 +902,7 @@ impl Default for AccountSettings {
             history_prefetch: false,
             list_filter: None,
             call_filter: None,
+            reminders: Vec::new(),
         }
     }
 }
@@ -898,6 +921,7 @@ impl AccountSettings {
             history_prefetch: false,
             list_filter: None,
             call_filter: None,
+            reminders: Vec::new(),
         }
     }
 
@@ -1518,6 +1542,19 @@ mod giphy_tests {
         let again: AccountSettings =
             serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
         assert_eq!(again, saved);
+    }
+
+    #[test]
+    fn auto_lock_keeps_the_original_choices_and_adds_five_and_thirty_minutes() {
+        assert_eq!(AutoLock::FiveMinutes.duration().as_secs(), 5 * 60);
+        assert_eq!(AutoLock::ThirtyMinutes.duration().as_secs(), 30 * 60);
+        assert_eq!(AutoLock::ALL.len(), 5);
+        let older: Settings =
+            serde_json::from_str(r#"{"app_lock_after":"fifteen_minutes"}"#).unwrap();
+        assert_eq!(older.app_lock_after, AutoLock::FifteenMinutes);
+        assert!(!older.privacy_blur);
+        let account: AccountSettings = serde_json::from_str(r#"{"notifications":true}"#).unwrap();
+        assert!(account.reminders.is_empty());
     }
 
     #[test]
