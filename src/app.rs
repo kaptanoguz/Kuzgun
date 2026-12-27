@@ -1279,6 +1279,10 @@ fn cycled(active: usize, len: usize, step: i8) -> Option<usize> {
 /// How long a hidden start waits for a panel to show the tray item.
 const TRAY_WAIT: Duration = Duration::from_secs(30);
 
+/// How long quitting waits for the accounts' runtimes to finish their
+/// work and disconnect.
+const QUIT_WAIT: Duration = Duration::from_secs(10);
+
 const TRAY_SHOW: &str = "show";
 const TRAY_LOCK: &str = "lock";
 const TRAY_QUIT: &str = "quit";
@@ -2194,6 +2198,15 @@ impl App {
         // The window is gone with the full screen it was in; a new one starts
         // at its normal size.
         self.call_fullscreen = false;
+        // Wayland's clipboard belongs to the client that made the selection,
+        // and this one stops answering for it with its window: eframe keeps
+        // the event loop for the next window without dispatching it, so other
+        // apps would wait for their own timeout on a paste. Hand the text to
+        // a source that keeps serving it (see `crate::clipboard`).
+        #[cfg(target_os = "linux")]
+        if let Some(clipboard) = self.clipboard_reader.wayland.take() {
+            crate::clipboard::keep_after_window(clipboard);
+        }
     }
 
     /// What the conversation shows behind its bubbles, for the chat and the
@@ -12038,8 +12051,13 @@ impl App {
         if self.media_hold.take().is_some() {
             crate::media_pause::settle(Duration::from_secs(2));
         }
+        // Every account stops at once, and none holds quitting up for good.
         for account in &mut self.accounts {
-            account.backend.shutdown();
+            account.backend.request_shutdown();
+        }
+        let deadline = Instant::now() + QUIT_WAIT;
+        for account in &mut self.accounts {
+            account.backend.wait_for_shutdown(deadline);
         }
         self.files.flush(fastframe_file::FLUSH_TIMEOUT);
     }
