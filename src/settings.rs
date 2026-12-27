@@ -35,17 +35,38 @@ pub enum ThemeChoice {
     /// macOS's greys, light or dark as the system is, with bubbles shaped as
     /// Messages draws them.
     Messages,
+    /// Deep midnight navy with gold/wax-seal accents matching the Kuzgun mark.
+    Kuzgun,
+    /// Pure pitch black for OLED displays and maximum battery savings.
+    Oled,
+    /// Nordic cool arctic blues and muted greys.
+    Nord,
+    /// Famous dark aesthetic with vibrant purple and pink accents.
+    Dracula,
 }
 
 impl ThemeChoice {
     /// The choices Settings offers, on every platform. Messages shows the
     /// desktop through its window where the platform can, and is opaque in
     /// its own colours elsewhere (see [`crate::backdrop`]).
-    pub const ALL: &[ThemeChoice] = &[Self::System, Self::Light, Self::Dark, Self::Messages];
+    pub const ALL: &[ThemeChoice] = &[
+        Self::Kuzgun,
+        Self::Dark,
+        Self::Oled,
+        Self::Nord,
+        Self::Dracula,
+        Self::Light,
+        Self::System,
+        Self::Messages,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Dark => "Dark",
+            Self::Kuzgun => "Kuzgun (Midnight)",
+            Self::Dark => "Dark (WhatsApp)",
+            Self::Oled => "OLED Black",
+            Self::Nord => "Nord Frost",
+            Self::Dracula => "Dracula",
             Self::Light => "Light",
             Self::System => "Follow system",
             Self::Messages => "Messages",
@@ -56,6 +77,10 @@ impl ThemeChoice {
     /// theme's own name, and stays.
     pub fn said(self, locale: crate::i18n::Locale) -> std::borrow::Cow<'static, str> {
         match self {
+            Self::Kuzgun => "Kuzgun (Midnight)".into(),
+            Self::Oled => "OLED Black".into(),
+            Self::Nord => "Nord Frost".into(),
+            Self::Dracula => "Dracula".into(),
             Self::Dark => crate::i18n::gettext(locale, "Dark"),
             Self::Light => crate::i18n::gettext(locale, "Light"),
             Self::System => crate::i18n::gettext(locale, "Follow system"),

@@ -12,7 +12,7 @@ mod windows_input;
 
 /// A fast, native WhatsApp client.
 #[derive(Debug, Parser)]
-#[command(name = "zapfast", version, about)]
+#[command(name = "kuzgun", version, about)]
 struct Cli {
     #[command(subcommand)]
     command: Option<Control>,
@@ -340,7 +340,7 @@ fn run() -> eframe::Result<()> {
     // The name and icon volume mixers show for every sound ZapFast plays or records; set before
     // anything opens or lists a device.
     let _ = fastframe_audio::set_app_info(fastframe_audio::AppInfo {
-        name: "ZapFast".into(),
+        name: "Kuzgun".into(),
         icon: Some("zapfast".into()),
     });
     let (mut settings, settings_loaded) = settings::Settings::load_checked(&dirs.settings_file());
@@ -500,7 +500,7 @@ fn run() -> eframe::Result<()> {
             #[cfg(not(target_os = "linux"))]
             drop(activation);
             eframe::run_native(
-                "ZapFast",
+                "Kuzgun",
                 native_options(demo, geometry, transparent),
                 Box::new(move |cc| {
                     let mut app = lease.take(&cc.egui_ctx);
@@ -623,7 +623,7 @@ fn startup_failure_dialog(error: &eframe::Error) {
         &dirs.log_file(),
     );
     let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
-    let (text, caption) = (wide(&text), wide("ZapFast"));
+    let (text, caption) = (wide(&text), wide("Kuzgun"));
     // SAFETY: both strings are NUL-terminated and outlive the call.
     unsafe {
         MessageBoxW(
@@ -698,11 +698,11 @@ fn native_options(
 ) -> eframe::NativeOptions {
     let default_size = demo_size_arg().unwrap_or([1180.0, 780.0]);
     let viewport = egui::ViewportBuilder::default()
-        .with_title(if demo { "ZapFast Demo" } else { "ZapFast" })
+        .with_title(if demo { "Kuzgun Demo" } else { "Kuzgun" })
         .with_app_id(if demo {
-            "zapfast-demo".to_owned()
+            "kuzgun-demo".to_owned()
         } else {
-            fastframe_desktop::desktop_entry("zapfast")
+            "io.github.kaptanoguz.Kuzgun".to_owned()
         });
     // The remembered size and position, from the settings, over the default
     // size. Demo runs keep their fixed screenshot size.

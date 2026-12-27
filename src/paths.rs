@@ -18,36 +18,44 @@ pub struct AppDirs {
     pub runtime: PathBuf,
 }
 
+/// Linux directory name (`~/.config/kuzgun` and the matching data and cache
+/// directories). The qualifier and organization select the macOS and Windows
+/// locations: `~/Library/Application Support/io.github.kaptanoguz.kuzgun` and
+/// `%APPDATA%\kaptanoguz\kuzgun`.
+const DIR_NAME: &str = "kuzgun";
+const DIR_QUALIFIER: &str = "io.github";
+const DIR_ORGANIZATION: &str = "kaptanoguz";
+
 impl AppDirs {
-    /// The platform's folders, or the ones `ZAPFAST_CONFIG_DIR`,
-    /// `ZAPFAST_STATE_DIR` and `ZAPFAST_CACHE_DIR` name (#1147).
+    /// The platform's folders, or the ones `KUZGUN_CONFIG_DIR`,
+    /// `KUZGUN_STATE_DIR` and `KUZGUN_CACHE_DIR` name.
     pub fn discover() -> Self {
         Self::platform().with_overrides(|key| std::env::var_os(key))
     }
 
     fn platform() -> Self {
-        match Self::of("zapfast") {
+        match Self::of(DIR_NAME) {
             Some(dirs) => dirs,
             None => {
                 let fallback = std::env::current_dir().unwrap_or_default();
                 Self {
-                    config: fallback.join("zapfast-config"),
-                    state: fallback.join("zapfast-state"),
-                    cache: fallback.join("zapfast-cache"),
-                    runtime: fallback.join("zapfast-run"),
+                    config: fallback.join("kuzgun-config"),
+                    state: fallback.join("kuzgun-state"),
+                    cache: fallback.join("kuzgun-cache"),
+                    runtime: fallback.join("kuzgun-run"),
                 }
             }
         }
     }
 
     /// Each variable is the folder itself, as an absolute path: a relative one
-    /// would name another folder with every place ZapFast starts from.
+    /// would name another folder with every place Kuzgun starts from.
     fn with_overrides(mut self, lookup: impl Fn(&str) -> Option<std::ffi::OsString>) -> Self {
         let mut moved = false;
         for (key, dir) in [
-            ("ZAPFAST_CONFIG_DIR", &mut self.config),
-            ("ZAPFAST_STATE_DIR", &mut self.state),
-            ("ZAPFAST_CACHE_DIR", &mut self.cache),
+            ("KUZGUN_CONFIG_DIR", &mut self.config),
+            ("KUZGUN_STATE_DIR", &mut self.state),
+            ("KUZGUN_CACHE_DIR", &mut self.cache),
         ] {
             if let Some(path) = lookup(key).map(PathBuf::from).filter(|p| p.is_absolute()) {
                 *dir = path;
@@ -64,7 +72,11 @@ impl AppDirs {
 
     /// Standard platform directories for the app.
     fn of(name: &str) -> Option<Self> {
-        let project = ProjectDirs::from("me", "paolino", name)?;
+        Self::from_project(DIR_QUALIFIER, DIR_ORGANIZATION, name)
+    }
+
+    fn from_project(qualifier: &str, organization: &str, application: &str) -> Option<Self> {
+        let project = ProjectDirs::from(qualifier, organization, application)?;
         let state = project
             .state_dir()
             .map(|path| path.to_path_buf())
@@ -80,13 +92,38 @@ impl AppDirs {
     /// Adopts earlier names, newest first, without replacing existing data.
     /// Call only after acquiring the instance guard, and never for demo runs.
     pub fn adopt_previous_names(&self) -> std::io::Result<()> {
-        // Only the app's own directories move. eframe's `app.ron` stays where
-        // it is: ZapFast keeps its window in the settings and builds no eframe
-        // storage to read that file (#874).
         let platform = Self::platform();
-        for name in ["fastsapp", "fastwhatsapp"] {
-            if let Some(old) = Self::of(name) {
+        for (qualifier, organization, name) in [
+            ("me", "paolino", "zapfast"),
+            ("me", "paolino", "fastsapp"),
+            ("me", "paolino", "fastwhatsapp"),
+        ] {
+            if let Some(old) = Self::from_project(qualifier, organization, name) {
+                if !self.state.exists() && self.state == platform.state {
+                    self.rehome_archives(&old, &crate::archive::rehome_archive_key)?;
+                }
                 self.adopt(&old, &platform)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Copies each archive's keyring key onto the path the move will give it.
+    fn rehome_archives(
+        &self,
+        old: &Self,
+        rehome: &impl Fn(&Path, &Path) -> anyhow::Result<()>,
+    ) -> std::io::Result<()> {
+        let pairs = [
+            (old.state.join("archive.db"), self.state.join("archive.db")),
+            (
+                old.state.join("accounts").join("1").join("archive.db"),
+                self.state.join("accounts").join("1").join("archive.db"),
+            ),
+        ];
+        for (from, to) in pairs {
+            if from.is_file() && !to.exists() {
+                rehome(&from, &to).map_err(|error| std::io::Error::other(format!("{error:#}")))?;
             }
         }
         Ok(())
@@ -283,7 +320,7 @@ impl AppDirs {
 
     /// Current-run log, replaced at startup.
     pub fn log_file(&self) -> PathBuf {
-        self.state.join("zapfast.log")
+        self.state.join("kuzgun.log")
     }
 
     /// Panic log written before process exit.
