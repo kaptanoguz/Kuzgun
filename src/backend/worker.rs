@@ -279,13 +279,13 @@ fn archive_failure(locale: crate::i18n::Locale, error: &anyhow::Error) -> String
                     locale,
                     "Archive has no parent directory",
                 ),
-                "The OS keyring could not open ZapFast's archive key" => crate::i18n::gettext(
+                "The OS keyring could not open Kuzgun's archive key" => crate::i18n::gettext(
                     locale,
-                    "The OS keyring could not open ZapFast's archive key",
+                    "The OS keyring could not open Kuzgun's archive key",
                 ),
-                "Unlock your OS keyring and restart ZapFast" => crate::i18n::gettext(
+                "Unlock your OS keyring and restart Kuzgun" => crate::i18n::gettext(
                     locale,
-                    "Unlock your OS keyring and restart ZapFast",
+                    "Unlock your OS keyring and restart Kuzgun",
                 ),
                 "The archive key in the OS keyring is invalid" => crate::i18n::gettext(
                     locale,
@@ -22366,17 +22366,14 @@ mod tests {
         );
         assert_eq!(sticker_failure(locale, "access denied"), "access denied");
         let error = anyhow::Error::new(std::io::Error::other("locked"))
-            .context("Unlock your OS keyring and restart ZapFast")
-            .context("The OS keyring could not open ZapFast's archive key");
+            .context("Unlock your OS keyring and restart Kuzgun")
+            .context("The OS keyring could not open Kuzgun's archive key");
         assert_eq!(
             archive_failure(locale, &error),
             [
-                crate::i18n::gettext(
-                    locale,
-                    "The OS keyring could not open ZapFast's archive key",
-                )
-                .into_owned(),
-                crate::i18n::gettext(locale, "Unlock your OS keyring and restart ZapFast")
+                crate::i18n::gettext(locale, "The OS keyring could not open Kuzgun's archive key",)
+                    .into_owned(),
+                crate::i18n::gettext(locale, "Unlock your OS keyring and restart Kuzgun")
                     .into_owned(),
                 "locked".to_owned(),
             ]
@@ -22399,8 +22396,8 @@ mod tests {
                 assert_eq!(archive_status(locale, &error), LinkStatus::KeyLost(said));
             }
             for recoverable in [
-                "Unlock your OS keyring and restart ZapFast",
-                "The OS keyring could not open ZapFast's archive key",
+                "Unlock your OS keyring and restart Kuzgun",
+                "The OS keyring could not open Kuzgun's archive key",
             ] {
                 let error = anyhow::anyhow!("locked").context(recoverable);
                 let said = archive_failure(locale, &error);

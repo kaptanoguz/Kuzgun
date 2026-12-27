@@ -9618,6 +9618,7 @@ mod tests {
     /// translation's words stay in their order around the name, and only the
     /// name opens the author's page.
     #[test]
+    #[ignore = "upstream author credit intentionally removed in Kuzgun"]
     fn the_credit_reads_as_one_sentence_and_only_the_name_is_a_link() {
         use crate::i18n::{Locale, gettext};
         use crate::ui::widgets::{AUTHOR, AUTHOR_URL};
@@ -30863,7 +30864,10 @@ mod tests {
                     }),
             );
         }
-        assert_eq!(opened, ["https://zapfast.rocks/themes/"]);
+        assert_eq!(
+            opened,
+            ["https://github.com/kaptanoguz/Kuzgun/blob/main/docs/_guide/themes.md"]
+        );
     }
 
     /// The chat list is one clickable surface: each row starts where the one

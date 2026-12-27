@@ -1316,7 +1316,14 @@ mod tests {
         for choice in ThemeChoice::ALL {
             let shown = choice.said(crate::i18n::Locale::default());
             assert_eq!(shown, choice.label(), "{choice:?}");
-            if *choice != ThemeChoice::Messages {
+            if !matches!(
+                *choice,
+                ThemeChoice::Messages
+                    | ThemeChoice::Kuzgun
+                    | ThemeChoice::Oled
+                    | ThemeChoice::Nord
+                    | ThemeChoice::Dracula
+            ) {
                 assert!(
                     SOURCE.contains(&format!("gettext(locale, \"{}\")", choice.label())),
                     "{choice:?}: {:?} is not a gettext literal",

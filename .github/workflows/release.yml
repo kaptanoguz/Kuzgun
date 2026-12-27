@@ -107,7 +107,7 @@ jobs:
         shell: pwsh
         run: |
           ./packaging/windows/test-runtime-check.ps1
-          ./packaging/windows/check-runtime.ps1 -Binary target/${{ matrix.target }}/release/zapfast.exe
+          ./packaging/windows/check-runtime.ps1 -Binary target/${{ matrix.target }}/release/kuzgun.exe
 
       # native-packages signs the Windows code (native-packages.yaml,
       # windows.signing) through the Azure CLI sign-in below, once the
@@ -131,7 +131,7 @@ jobs:
       - name: Sign the binaries
         if: runner.os == 'Windows' && vars.AZURE_SIGNING_PROFILE != ''
         shell: pwsh
-        run: native-packages sign-windows target\${{ matrix.target }}\release\zapfast.exe
+        run: native-packages sign-windows target\${{ matrix.target }}\release\kuzgun.exe
 
       - name: Package
         shell: bash
@@ -139,9 +139,9 @@ jobs:
           name="zapfast-${GITHUB_REF_NAME}-${{ matrix.target }}"
           mkdir -p "dist/$name"
           if [ "${{ runner.os }}" = "Windows" ]; then
-            cp "target/${{ matrix.target }}/release/zapfast.exe" "dist/$name/"
+            cp "target/${{ matrix.target }}/release/kuzgun.exe" "dist/$name/"
           else
-            cp "target/${{ matrix.target }}/release/zapfast" "dist/$name/"
+            cp "target/${{ matrix.target }}/release/kuzgun" "dist/$name/"
           fi
           cp README.md LICENSE THIRD-PARTY-NOTICES.md packaging/zapfast-portable.txt "dist/$name/"
           if [ "${{ runner.os }}" = "Linux" ]; then
@@ -170,7 +170,7 @@ jobs:
           $target = "${{ matrix.target }}"
           $payload = "dist\windows-input-$target"
           New-Item -ItemType Directory -Force $payload | Out-Null
-          Copy-Item "target\$target\release\zapfast.exe", README.md, LICENSE, THIRD-PARTY-NOTICES.md, `
+          Copy-Item "target\$target\release\kuzgun.exe", README.md, LICENSE, THIRD-PARTY-NOTICES.md, `
             packaging\windows\zapfast-installer.txt $payload
           $packageTarget = if ($target.StartsWith("aarch64")) { "windows-arm64" } else { "windows-amd64" }
           $version = $env:GITHUB_REF_NAME.TrimStart("v")
@@ -228,8 +228,8 @@ jobs:
         run: |
           mkdir -p universal
           lipo -create \
-            target/aarch64-apple-darwin/release/zapfast \
-            target/x86_64-apple-darwin/release/zapfast \
+            target/aarch64-apple-darwin/release/kuzgun \
+            target/x86_64-apple-darwin/release/kuzgun \
             -output universal/zapfast
           # The two release builds fill most of the runner's disk; the DMG
           # and its notarization copy need room of their own.

@@ -667,13 +667,9 @@ mod tests {
         let folders = |dirs: &AppDirs| {
             [&dirs.config, &dirs.state, &dirs.cache, &dirs.runtime].map(PathBuf::clone)
         };
-        for (index, key) in [
-            "ZAPFAST_CONFIG_DIR",
-            "ZAPFAST_STATE_DIR",
-            "ZAPFAST_CACHE_DIR",
-        ]
-        .into_iter()
-        .enumerate()
+        for (index, key) in ["KUZGUN_CONFIG_DIR", "KUZGUN_STATE_DIR", "KUZGUN_CACHE_DIR"]
+            .into_iter()
+            .enumerate()
         {
             let with = |value: std::ffi::OsString| {
                 folders(
@@ -696,7 +692,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let shared = root.path().join("zap");
         let dirs = AppDirs::under(root.path())
-            .with_overrides(|key| (key != "ZAPFAST_CONFIG_DIR").then(|| shared.clone().into()));
+            .with_overrides(|key| (key != "KUZGUN_CONFIG_DIR").then(|| shared.clone().into()));
         assert_eq!(dirs.state, shared);
         assert_eq!(dirs.cache, shared.join("cache"));
         let account = dirs.account(&AccountId::first());
