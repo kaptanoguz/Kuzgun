@@ -68,10 +68,9 @@ fn update_status(app: &App) -> Text {
         (CheckState::Checking, _) => translated(locale, "Checking…"),
         (CheckState::Failed(error), _) => filled("Could not check: {}", error),
         (_, Some(release)) => filled("Kuzgun {} is available", &release.version),
-        (CheckState::Checked, None) => filled(
-            "Kuzgun {} is the newest version",
-            env!("CARGO_PKG_VERSION"),
-        ),
+        (CheckState::Checked, None) => {
+            filled("Kuzgun {} is the newest version", env!("CARGO_PKG_VERSION"))
+        }
         (CheckState::Unchecked, None) => filled("You have Kuzgun {}", env!("CARGO_PKG_VERSION")),
     }
 }
