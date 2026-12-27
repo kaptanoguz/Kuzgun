@@ -9,11 +9,11 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Published version (empty builds a stand-in .deb from this checkout)
+        description: Published version (empty tests the published v0.13.1 fixture)
         type: string
         default: ''
       publish:
-        description: Attach packages and run enabled downstream publishers
+        description: Attach packages, push AUR/Homebrew recipes, publish to pkgs.plenty.is (each as its variable allows)
         type: boolean
         default: false
   workflow_call:
@@ -25,9 +25,25 @@ on:
         type: boolean
         default: true
     secrets:
+      AUR_SSH_KEY:
+        required: false
+      AUR_KNOWN_HOSTS:
+        required: false
       HOMEBREW_TAP_GITHUB_TOKEN:
         required: false
       HOMEBREW_TAP_SSH_KEY:
+        required: false
+      # The signed apt, dnf and pacman repositories at pkgs.plenty.is: the
+      # repositories' OpenPGP key and the bucket's R2 credentials. Used only
+      # while the variable PUBLISH_HOSTED is true: a stable release goes to
+      # the stable and the beta channel, a prerelease to the beta one alone.
+      NATIVE_PACKAGES_GPG_KEY:
+        required: false
+      NATIVE_PACKAGES_GPG_PASSPHRASE:
+        required: false
+      AWS_ACCESS_KEY_ID:
+        required: false
+      AWS_SECRET_ACCESS_KEY:
         required: false
 
 permissions:
@@ -35,105 +51,20 @@ permissions:
 
 jobs:
   packaging:
-    name: Debian package
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
     permissions:
       contents: write
-    env:
-      VERSION: ${{ inputs.version || '' }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ruby/setup-ruby@v1
-        with:
-          ruby-version: '4.0'
-      - name: Install native-packages
-        run: gem install native-packages --version 0.11.0 --no-document
-      - name: Validate configuration
-        run: native-packages validate
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.26.4'
-          cache: false
-      - name: Install packaging tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libarchive-tools binutils xz-utils gcc gcc-aarch64-linux-gnu
-          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.47.0
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-      - name: Package the published release
-        if: env.VERSION != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          version="${VERSION#v}"
-          mkdir -p dist
-          # `build --release` downloads every recipe asset, including the Mac
-          # disk image. That file is missing when no macOS runner starts, and
-          # the download then fails before any .deb exists (0.22.4). The
-          # packages only need the Linux archives.
-          gh release download "$VERSION" \
-            --repo "$GITHUB_REPOSITORY" \
-            --pattern "kuzgun-v${version}-*-unknown-linux-gnu.tar.gz" \
-            --pattern checksums.txt \
-            --dir dist
-          for arch in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu; do
-            test -f "dist/kuzgun-v${version}-${arch}.tar.gz"
-          done
-          (cd dist && sha256sum --ignore-missing -c checksums.txt)
-          native-packages build --version "$version" \
-            --target linux-amd64 --target linux-arm64 \
-            --defer-recipes --output dist/native-packages
-      - name: Package a stand-in binary
-        if: env.VERSION == ''
-        run: |
-          cat > /tmp/kuzgun-stub.c <<'EOF'
-          #include <stdio.h>
-          int main(void) {
-            puts("kuzgun 0.0.1");
-            return 0;
-          }
-          EOF
-          gcc -O2 -o /tmp/kuzgun-amd64 /tmp/kuzgun-stub.c
-          aarch64-linux-gnu-gcc -O2 -o /tmp/kuzgun-arm64 /tmp/kuzgun-stub.c
-          for pair in "x86_64-unknown-linux-gnu:/tmp/kuzgun-amd64" "aarch64-unknown-linux-gnu:/tmp/kuzgun-arm64"; do
-            target="${pair%%:*}"
-            binary="${pair#*:}"
-            name="kuzgun-v0.0.1-$target"
-            mkdir -p "dist/$name"
-            cp "$binary" "dist/$name/kuzgun"
-            chmod +x "dist/$name/kuzgun"
-            tar -C dist -czf "dist/$name.tar.gz" "$name"
-          done
-          native-packages build --version 0.0.1 \
-            --target linux-amd64 --target linux-arm64 \
-            --defer-recipes --output dist/native-packages
-      - name: Attach the .deb packages to the GitHub release
-        if: inputs.publish == true && env.VERSION != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          debs=(dist/native-packages/packages/linux-*/deb/*.deb)
-          if [ "${#debs[@]}" -ne 2 ]; then
-            echo "expected two .deb packages, found ${#debs[@]}" >&2
-            exit 1
-          fi
-          # A deferred build has no recipe archive, so `native-packages publish`
-          # refuses it. The release only needs the two packages.
-          gh release upload "$VERSION" "${debs[@]}" --clobber
-      - uses: actions/upload-artifact@v4
-        with:
-          name: native-packages
-          path: dist/native-packages/
-          include-hidden-files: true
-          if-no-files-found: error
+    # v0.17.0 and the step that publishes the hosted repositories (apt, dnf
+    # and pacman in native-packages.yaml) when PUBLISH_HOSTED is true.
+    uses: crmne/native-packages/.github/workflows/package.yml@7291d6b20a6f94d31b12ef995ae524ce4a46b1af # v0.17.0
+    with:
+      targets: linux-amd64,linux-arm64
+      version: ${{ inputs.version || 'v0.13.1' }}
+      publish: ${{ inputs.publish == true && inputs.version != '' }}
+    secrets: inherit
 
   # The Windows package, installed for real with stand-in program files: an
   # Inno Setup install as 0.20.1 and earlier made, the MSI taking it over, an
-  # update, and uninstalling with Kuzgun running and without. Releases ship
+  # update, and uninstalling with ZapFast running and without. Releases ship
   # only the MSI; the Inno script stays to make the old install to take over.
   windows-installer:
     name: Windows installer
@@ -159,16 +90,16 @@ jobs:
       - name: Package as the release does
         shell: pwsh
         run: |
-          gem install native-packages --version 0.11.0 --no-document
+          gem install native-packages --version 0.17.0 --no-document
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $payload = "dist\windows-input-x86_64-pc-windows-msvc"
           New-Item -ItemType Directory -Force $payload | Out-Null
-          Copy-Item "$env:SystemRoot\System32\PING.EXE" "$payload\kuzgun.exe"
-          Copy-Item README.md, LICENSE, THIRD-PARTY-NOTICES.md, packaging\windows\kuzgun-installer.txt $payload
+          Copy-Item "$env:SystemRoot\System32\PING.EXE" "$payload\zapfast.exe"
+          Copy-Item README.md, LICENSE, THIRD-PARTY-NOTICES.md, packaging\windows\zapfast-installer.txt $payload
           native-packages build --version 0.0.1 --target windows-amd64 `
             --defer-recipes --output "$env:RUNNER_TEMP\windows-packages"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-ChildItem "$env:RUNNER_TEMP\windows-packages\packages\windows-amd64\msi\kuzgun-v0.0.1-x86_64-pc-windows-msvc.msi"
+          Get-ChildItem "$env:RUNNER_TEMP\windows-packages\packages\windows-amd64\msi\zapfast-v0.0.1-x86_64-pc-windows-msvc.msi"
 
   installation:
     name: Install (${{ matrix.os }}, ${{ matrix.image }})
@@ -179,11 +110,14 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm]
-        # Debian and Ubuntu only: Linux ships a .deb.
-        image: ${{ fromJSON(inputs.version && '["debian:12-slim", "ubuntu:24.04", "debian:13-slim"]' || '["ubuntu:24.04", "debian:13-slim"]') }}
+        # The oldest distributions the releases support (built in Debian 12,
+        # needing glibc 2.35) and newer, and openSUSE, whose packages are named
+        # differently from Fedora's. The v0.13.1 fixture that runs without a
+        # version needs glibc 2.39, so Debian 12 is tested on real releases.
+        image: ${{ fromJSON(inputs.version && '["debian:12-slim", "ubuntu:24.04", "debian:13-slim", "fedora:41", "fedora:latest", "opensuse/leap:16.0"]' || '["ubuntu:24.04", "debian:13-slim", "fedora:41", "fedora:latest", "opensuse/leap:16.0"]') }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: native-packages
           path: dist/native-packages
@@ -191,6 +125,44 @@ jobs:
         env:
           IMAGE: ${{ matrix.image }}
         run: bash packaging/test-install.sh "$IMAGE" dist/native-packages
+
+  # The AppImage carries no libraries of its own, so the runner supplies
+  # ALSA as a desktop would. Runners have no FUSE: it unpacks itself to run.
+  appimage:
+    name: AppImage (${{ matrix.os }})
+    needs: packaging
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: linux-amd64
+            arch: x86_64
+          - os: ubuntu-24.04-arm
+            target: linux-arm64
+            arch: aarch64
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: native-packages
+          path: dist/native-packages
+      - name: Run the AppImage
+        env:
+          TARGET: ${{ matrix.target }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2t64 libpipewire-0.3-0t64
+          set -- dist/native-packages/packages/"$TARGET"/appimage/zapfast-*-"$ARCH".AppImage
+          test "$#" -eq 1
+          chmod +x "$1"
+          "$1" --appimage-extract-and-run --version | grep -Ex '(zapfast|fastsapp) [0-9]+\.[0-9]+\.[0-9]+.*'
+          expected="gh-releases-zsync|crmne|zapfast|latest|zapfast-*-$ARCH.AppImage.zsync"
+          found=$("$1" --appimage-updateinformation)
+          test "$found" = "$expected" || { echo "Update information: $found" >&2; exit 1; }
+          test -s "$1.zsync"
 
   user-installer:
     name: User installer

@@ -1,6 +1,7 @@
 //! Blocking controls shared by the contact panel, menus and privacy dialog.
 
 use crate::app::App;
+use crate::bidi::PainterExt as _;
 use crate::i18n::gettext;
 use crate::model::{Action, Dialog};
 use crate::theme::{self, Icon};
@@ -24,13 +25,12 @@ fn confirm(chat: &str, blocked: bool, from_list: bool) -> Action {
     })
 }
 
-pub(super) fn menu(app: &mut App, ui: &mut egui::Ui, chat: &str) {
+pub(super) fn menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &str) {
     if !crate::blocking::eligible(chat, app.me.as_deref(), app.me_lid.as_deref()) {
         return;
     }
-    if widgets::menu_item_enabled(
+    if super::menu::item_enabled(
         ui,
-        &app.palette,
         Some(Icon::Ban),
         &label(app, chat),
         app.is_connected() && app.blocklist.editable(),
@@ -109,7 +109,7 @@ pub(super) fn list(app: &mut App, ui: &mut egui::Ui) {
         palette.text,
     );
     if app.blocklist.loading || app.blocklist.pending {
-        ui.spinner();
+        theme::spinner(ui, 16.0, palette.accent);
     }
     if !app.is_connected() {
         theme::paragraph(
@@ -152,7 +152,7 @@ pub(super) fn list(app: &mut App, ui: &mut egui::Ui) {
     let unblock = gettext(app.locale, "Unblock");
     let button_width = ui
         .painter()
-        .layout_no_wrap(unblock.to_string(), theme::semibold(13.0), palette.text)
+        .bidi_layout_no_wrap(unblock.to_string(), theme::semibold(13.0), palette.text)
         .size()
         .x
         + 36.0

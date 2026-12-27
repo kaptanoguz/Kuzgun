@@ -4,7 +4,7 @@ This note records the compatibility boundary for PR #113 and issue #28.
 
 ## Protocol support
 
-Kuzgun uses the pinned whatsapp-rust sender. Its
+ZapFast uses the pinned whatsapp-rust sender. Its
 [outgoing message classifier](https://github.com/oxidezap/whatsapp-rust/blob/ae3cefd86065872a577bbd0ad5ee21b60c86c616/wacore/src/send/classify.rs)
 explicitly handles template replies, button responses, list responses, and
 native-flow responses. The application constructs those library message types
@@ -17,7 +17,7 @@ original archived message before constructing its quoted response.
 
 ## Supported actions
 
-| Received action | Kuzgun behavior |
+| Received action | ZapFast behavior |
 | --- | --- |
 | Legacy response button | `ButtonsResponseMessage`, preserving selected id and display text |
 | Hydrated quick-reply template | `TemplateButtonReplyMessage`, preserving selected id and original index |
@@ -35,9 +35,10 @@ revoked sources, invalid indices, and read-only conversations cannot produce
 an interactive response. In-flight sends prevent repeated clicks until the
 ordinary send result arrives; a failure permits another attempt.
 
-The version-4 derived-content backfill upgrades existing cards and legacy
-placeholders without relinking, preserving local image paths (including each carousel card), edits, reactions,
-read state, and original protobuf. No schema migration is required.
+The version-5 derived-content backfill upgrades existing cards and legacy
+placeholders without relinking, preserving local image and document paths
+(including each carousel card's image), edits, reactions, read state, and
+original protobuf. No schema migration is required.
 
 ## Verification
 
@@ -63,7 +64,7 @@ personal archive contents or screenshots belong in fixtures or documentation.
 
 ## Native interface
 
-| Type | Kuzgun behavior |
+| Type | ZapFast behavior |
 | --- | --- |
 | List | Centered dialog with a close control, section headings, descriptions, option selectors, full-row hover, keyboard activation, and a bounded scrolling area |
 | Poll | Ballot with persistent result tracks, a checkmark for the selected answer, and Show votes; the results dialog lists known participants and vote times, with an incomplete-history notice when needed |
@@ -79,6 +80,11 @@ Carousel images use the existing whatsapp-rust media downloader and retry path,
 with the original message id and an explicit card index. Opening an image uses
 the usual local file handler. Calls and carousel reply envelopes have not been
 implemented merely because fields exist in the protobuf.
+
+Interactive headers, legacy button headers, and hydrated template titles also
+show document messages, including PDFs. They use the standalone document
+filename and download/open behavior, with the parent message id and no card
+index. Carousel documents and embedded videos remain phone-only.
 
 ## Synthetic interface examples
 

@@ -11,7 +11,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use fastframe_autostart::{Autostart, Start, State};
 
 fn autostart() -> Autostart {
-    Autostart::new("io.github.kaptanoguz.Kuzgun", "Kuzgun")
+    Autostart::new("zapfast", "ZapFast")
 }
 
 /// What a finished read or change found.
@@ -100,6 +100,7 @@ pub fn switch(state: State) -> Option<bool> {
         State::Unsupported => None,
         State::Off => Some(false),
         State::On(_) | State::NeedsApproval(_) => Some(true),
+        _ => None,
     }
 }
 

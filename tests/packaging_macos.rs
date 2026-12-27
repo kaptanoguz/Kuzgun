@@ -18,7 +18,7 @@ fn packaging(file: &str) -> String {
 fn the_bundle_carries_the_agent_that_starts_in_the_tray() {
     // The identifier from before the rename, which the linked device and the
     // keychain entries still go by.
-    let id = "io.github.kaptanoguz.Kuzgun";
+    let id = "me.paolino.fastsapp";
     assert!(packaging("Info.plist").contains(&format!("<string>{id}</string>")));
     assert_eq!(
         packaging("autostart.plist"),
@@ -33,5 +33,15 @@ fn the_bundle_carries_the_agent_that_starts_in_the_tray() {
         ),
         "bundle.sh copies it where SMAppService looks: {}",
         fastframe_autostart::macos_agent_plist_name(id)
+    );
+}
+
+#[test]
+fn the_bundle_follows_the_gpu_that_drives_the_screen() {
+    // Without it, a dual-GPU Intel Mac keeps ZapFast's OpenGL context on the
+    // discrete GPU, and a forced switch to the integrated one leaves every
+    // window it opens blank until a relaunch.
+    assert!(
+        packaging("Info.plist").contains("<key>NSSupportsAutomaticGraphicsSwitching</key><true/>")
     );
 }

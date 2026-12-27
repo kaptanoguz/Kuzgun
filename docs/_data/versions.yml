@@ -1,8 +1,8 @@
-current: v0.22.6
+current: v0.22.2
 items:
-  - id: v0.22.6
-    title: v0.22.6
+  - id: v0.22.2
+    title: v0.22.2
     url: /download/
   - title: Changelog
-    url: https://github.com/kaptanoguz/Kuzgun/releases
+    url: https://github.com/crmne/zapfast/releases
     external: true

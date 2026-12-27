@@ -324,8 +324,8 @@ fn sound_decoder(path: &Path, from: Duration) -> Option<AacTrack> {
     // A video without a sound track stays quiet without a word. A sound
     // track that does not open, such as HE-AAC, is worth naming when a
     // video plays silently.
-    let codec = sound_codec(path)?;
-    match AacTrack::open(path, from) {
+    let (mp4, track, codec) = sound_track(path)?;
+    match AacTrack::open(mp4, track, from) {
         Ok(track) => Some(track),
         Err(error) => {
             log::debug!("video plays without sound: its {codec} track did not open: {error}");
@@ -334,12 +334,14 @@ fn sound_decoder(path: &Path, from: Duration) -> Option<AacTrack> {
     }
 }
 
+type Mp4File = mp4::Mp4Reader<std::io::BufReader<std::fs::File>>;
+
 /// The MP4's AAC sound track, read with `mp4` and decoded with symphonia's
 /// AAC decoder. rodio's own MP4 reader (symphonia 0.5's isomp4) refuses the
 /// sound of the videos WhatsApp sends, whose `esds` carries a custom
 /// SLConfigDescriptor (#265), so the track is read the way the picture is.
 struct AacTrack {
-    mp4: mp4::Mp4Reader<std::io::BufReader<std::fs::File>>,
+    mp4: Mp4File,
     track: u32,
     /// The next sample to decode, numbered from 1.
     next: u32,
@@ -357,18 +359,10 @@ struct AacTrack {
 }
 
 impl AacTrack {
-    fn open(path: &Path, from: Duration) -> Result<Self, String> {
+    fn open(mp4: Mp4File, track: u32, from: Duration) -> Result<Self, String> {
         use symphonia::core::codecs::{CODEC_TYPE_AAC, CodecParameters, Decoder, DecoderOptions};
 
-        let file = std::fs::File::open(path).map_err(|error| error.to_string())?;
-        let size = file.metadata().map_err(|error| error.to_string())?.len();
-        let mp4 = mp4::Mp4Reader::read_header(std::io::BufReader::new(file), size)
-            .map_err(|error| error.to_string())?;
-        let track = mp4
-            .tracks()
-            .values()
-            .find(|track| track.track_type().ok() == Some(mp4::TrackType::Audio))
-            .ok_or("no sound track")?;
+        let track = mp4.tracks().get(&track).ok_or("no sound track")?;
         if track.media_type().ok() != Some(mp4::MediaType::AAC) {
             return Err("not AAC".to_owned());
         }
@@ -535,9 +529,9 @@ impl rodio::Source for AacTrack {
     }
 }
 
-/// The codec and profile of the MP4's sound track, such as "aac (SBR)", or
-/// `None` when there is no sound track.
-fn sound_codec(path: &Path) -> Option<String> {
+/// The MP4, its sound track's id, and that track's codec and profile, such as
+/// "aac (SBR)". `None` when there is no sound track.
+fn sound_track(path: &Path) -> Option<(Mp4File, u32, String)> {
     let file = std::fs::File::open(path).ok()?;
     let size = file.metadata().ok()?.len();
     let mp4 = mp4::Mp4Reader::read_header(std::io::BufReader::new(file), size).ok()?;
@@ -548,10 +542,12 @@ fn sound_codec(path: &Path) -> Option<String> {
     let codec = track
         .media_type()
         .map_or_else(|_| "unknown".to_owned(), |media| media.to_string());
-    Some(match track.audio_profile() {
+    let codec = match track.audio_profile() {
         Ok(profile) => format!("{codec} ({profile})"),
         Err(_) => codec,
-    })
+    };
+    let id = track.track_id();
+    Some((mp4, id, codec))
 }
 
 struct Session {
@@ -865,6 +861,22 @@ impl Player {
         self.session = None;
     }
 
+    /// Pauses the loaded video and keeps its position. One that is still
+    /// loading waits where it is instead of starting.
+    pub fn pause(&mut self) {
+        if let Some(session) = self.session.as_mut() {
+            session.pause(Instant::now());
+        }
+    }
+
+    /// Pauses the video playing from `path`, for another program that has
+    /// taken its file to play it there.
+    pub fn hand_over(&mut self, path: &Path) {
+        if self.is_active() && self.path() == Some(path) {
+            self.pause();
+        }
+    }
+
     /// Whether a video is playing or about to.
     pub fn is_active(&self) -> bool {
         self.session.as_ref().is_some_and(|session| {
@@ -1045,13 +1057,19 @@ impl Player {
             ctx.request_repaint();
             return None;
         }
-        let next = session
-            .queue
-            .front()
-            .map_or(TICK, |(at, _)| at.saturating_sub(position));
-        ctx.request_repaint_after(next.clamp(Duration::from_millis(4), TICK));
+        let rate = session.clock.rate();
+        let wait = session.queue.front().map_or(TICK, |(at, _)| {
+            repaint_delay(at.saturating_sub(position), rate)
+        });
+        ctx.request_repaint_after(wait);
         None
     }
+}
+
+/// How long to sleep before a frame that is `until` of video time away, at
+/// `rate` times speed.
+fn repaint_delay(until: Duration, rate: f64) -> Duration {
+    until.div_f64(rate).clamp(Duration::from_millis(4), TICK)
 }
 
 /// Starts decoding `path` from `from` on its own thread. Dropping the
@@ -1547,7 +1565,7 @@ mod tests {
         player.attach(&new_ctx);
         let session = player.session.as_ref().unwrap();
         let texture = session.texture.as_ref().expect("frame reuploaded");
-        assert_eq!(texture.size(), image.size);
+        assert_eq!(texture.resolution(), image.resolution());
         assert_eq!(session.last_frame.as_deref(), Some(&image));
         assert!(new_ctx.tex_manager().read().meta(texture.id()).is_some());
     }
@@ -1626,6 +1644,50 @@ mod tests {
         assert_eq!(player.status("clip").unwrap().state, State::Paused);
         player.stop();
         assert!(player.message().is_none());
+    }
+
+    /// #1164: a clip handed to another program pauses and keeps its place.
+    /// A clip of another file plays on.
+    #[test]
+    fn a_clip_handed_over_pauses_and_keeps_its_place() {
+        let ctx = egui::Context::default();
+        let mut player = Player::new(Waker::default());
+        player.silence();
+        let path = Path::new(SAMPLE);
+        player.toggle("clip", path);
+        // Still loading, it waits instead of starting.
+        player.hand_over(path);
+        assert!(!player.is_active());
+        player.toggle("clip", path);
+        let step = |player: &mut Player| {
+            player.saw("clip");
+            player.poll(&ctx);
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        let started = Instant::now();
+        while player.status("clip").unwrap().state != State::Playing {
+            assert!(started.elapsed() < Duration::from_secs(5));
+            step(&mut player);
+        }
+        std::thread::sleep(Duration::from_millis(200));
+        // Another file leaves it playing.
+        player.hand_over(Path::new("tests/fixtures/video/other.mp4"));
+        assert_eq!(player.status("clip").unwrap().state, State::Playing);
+        player.hand_over(path);
+        let paused = player.status("clip").unwrap();
+        assert_eq!(paused.state, State::Paused);
+        assert!(paused.position > Duration::ZERO);
+        std::thread::sleep(Duration::from_millis(100));
+        player.poll(&ctx);
+        assert_eq!(player.status("clip").unwrap().position, paused.position);
+        // Handed over again, a paused clip keeps its place.
+        player.hand_over(path);
+        assert_eq!(player.status("clip").unwrap().position, paused.position);
+        // Tapped, it plays on from there.
+        player.toggle("clip", path);
+        let playing = player.status("clip").unwrap();
+        assert_eq!(playing.state, State::Playing);
+        assert!(playing.position >= paused.position);
     }
 
     /// Covering the window asks for larger frames. A playing video does not
@@ -1713,11 +1775,22 @@ mod tests {
     /// What a silent video's log line names about its sound track.
     #[test]
     fn the_sound_track_is_named_by_codec_and_profile() {
-        assert_eq!(sound_codec(Path::new(SAMPLE)).as_deref(), Some("aac (LC)"));
+        let codec = |path: &Path| sound_track(path).map(|(_, _, codec)| codec);
+        assert_eq!(codec(Path::new(SAMPLE)).as_deref(), Some("aac (LC)"));
         let directory = tempfile::tempdir().unwrap();
         let unreadable = directory.path().join("clip.mp4");
         std::fs::write(&unreadable, b"not a video").unwrap();
-        assert_eq!(sound_codec(&unreadable), None);
+        assert_eq!(codec(&unreadable), None);
+    }
+
+    #[test]
+    fn a_faster_video_sleeps_less_before_the_next_frame() {
+        let due = Duration::from_millis(30);
+        assert_eq!(repaint_delay(due, 1.0), due);
+        assert_eq!(repaint_delay(due, 1.5), Duration::from_millis(20));
+        assert_eq!(repaint_delay(due, 2.0), Duration::from_millis(15));
+        assert_eq!(repaint_delay(Duration::ZERO, 2.0), Duration::from_millis(4));
+        assert_eq!(repaint_delay(TICK * 4, 2.0), TICK);
     }
 
     #[test]
@@ -1939,7 +2012,7 @@ mod tests {
         let Some(Delivery::Frame(_, image)) = deliveries.get(1) else {
             panic!("expected a frame");
         };
-        assert_eq!(image.size, [320, 180]);
+        assert_eq!(image.resolution(), [320, 180]);
     }
 
     #[test]
@@ -1977,18 +2050,18 @@ mod tests {
         let black = egui::Color32::from_rgb(0, 0, 0);
         let white = egui::Color32::from_rgb(255, 255, 255);
         let full = convert(&planes, (4, 2), 0);
-        assert_eq!(full.size, [4, 2]);
-        assert_eq!(full.pixels[..4], [black, black, white, white]);
+        assert_eq!(full.resolution(), [4, 2]);
+        assert_eq!(full.pixels()[..4], [black, black, white, white]);
         let half = convert(&planes, (2, 1), 0);
-        assert_eq!(half.pixels, [black, white]);
+        assert_eq!(half.pixels(), [black, white]);
         // A quarter turn clockwise puts the left half on top.
         let turned = convert(&planes, (2, 1), 1);
-        assert_eq!(turned.size, [1, 2]);
-        assert_eq!(turned.pixels, [black, white]);
+        assert_eq!(turned.resolution(), [1, 2]);
+        assert_eq!(turned.pixels(), [black, white]);
         let upside_down = convert(&planes, (2, 1), 2);
-        assert_eq!(upside_down.pixels, [white, black]);
+        assert_eq!(upside_down.pixels(), [white, black]);
         let back = convert(&planes, (2, 1), 3);
-        assert_eq!(back.pixels, [white, black]);
+        assert_eq!(back.pixels(), [white, black]);
     }
 
     #[test]
@@ -2017,21 +2090,21 @@ mod tests {
         let white = egui::Color32::from_rgb(255, 255, 255);
         let upright = convert(&planes, (4, 2), orientation_turns(1));
         assert_eq!(
-            upright.size,
+            upright.resolution(),
             [2, 4],
             "the sides swap, so a portrait stays portrait"
         );
         assert_eq!(
-            upright.pixels,
+            upright.pixels(),
             [white, white, white, white, black, black, black, black]
         );
         // An upright frame is left alone, and a half turn swaps the halves without reshaping.
         let alone = convert(&planes, (4, 2), orientation_turns(0));
-        assert_eq!(alone.size, [4, 2]);
-        assert_eq!(alone.pixels[..4], [black, black, white, white]);
+        assert_eq!(alone.resolution(), [4, 2]);
+        assert_eq!(alone.pixels()[..4], [black, black, white, white]);
         let halves = convert(&planes, (4, 2), orientation_turns(2));
-        assert_eq!(halves.size, [4, 2]);
-        assert_eq!(halves.pixels[..4], [white, white, black, black]);
+        assert_eq!(halves.resolution(), [4, 2]);
+        assert_eq!(halves.pixels()[..4], [white, white, black, black]);
     }
 
     #[test]

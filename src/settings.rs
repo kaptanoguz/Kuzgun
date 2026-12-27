@@ -14,9 +14,8 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 }
 
 pub(crate) fn unhex(value: &str) -> Option<Vec<u8>> {
-    value
-        .len()
-        .is_multiple_of(2)
+    // Slicing by bytes would panic inside a character of more than one.
+    (value.len().is_multiple_of(2) && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
         .then(|| {
             (0..value.len())
                 .step_by(2)
@@ -36,7 +35,7 @@ pub enum ThemeChoice {
     /// macOS's greys, light or dark as the system is, with bubbles shaped as
     /// Messages draws them.
     Messages,
-    /// Near-black surfaces with a crimson accent, matching the Kuzgun mark.
+    /// Deep midnight navy with gold/wax-seal accents matching the Kuzgun mark.
     Kuzgun,
     /// Pure pitch black for OLED displays and maximum battery savings.
     Oled,
@@ -63,8 +62,8 @@ impl ThemeChoice {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Kuzgun => "Kuzgun",
-            Self::Dark => "Dark",
+            Self::Kuzgun => "Kuzgun (Midnight)",
+            Self::Dark => "Dark (WhatsApp)",
             Self::Oled => "OLED Black",
             Self::Nord => "Nord Frost",
             Self::Dracula => "Dracula",
@@ -73,6 +72,33 @@ impl ThemeChoice {
             Self::Messages => "Messages",
         }
     }
+
+    /// The choice's name in the interface's language. "Messages" is the
+    /// theme's own name, and stays.
+    pub fn said(self, locale: crate::i18n::Locale) -> std::borrow::Cow<'static, str> {
+        match self {
+            Self::Kuzgun => "Kuzgun (Midnight)".into(),
+            Self::Oled => "OLED Black".into(),
+            Self::Nord => "Nord Frost".into(),
+            Self::Dracula => "Dracula".into(),
+            Self::Dark => crate::i18n::gettext(locale, "Dark"),
+            Self::Light => crate::i18n::gettext(locale, "Light"),
+            Self::System => crate::i18n::gettext(locale, "Follow system"),
+            Self::Messages => "Messages".into(),
+        }
+    }
+}
+
+/// How the tray icon is drawn on Linux and Windows: in colour, or white or
+/// black to match the panel. The macOS menu bar always gets the template
+/// image, which it draws black or white to match itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TrayIcon {
+    #[default]
+    Colour,
+    White,
+    Black,
 }
 
 /// The typeface the interface is drawn with.
@@ -341,35 +367,24 @@ impl WallpaperColor {
     }
 }
 
-/// How long Kuzgun may go without input before the app lock locks it.
-/// The 1 minute, 15 minute, and 1 hour choices match WhatsApp Web; 5 and
-/// 30 minutes sit between them.
+/// How long ZapFast may go without input before the app lock locks it:
+/// WhatsApp Web's three choices.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AutoLock {
     OneMinute,
-    FiveMinutes,
     #[default]
     FifteenMinutes,
-    ThirtyMinutes,
     OneHour,
 }
 
 impl AutoLock {
-    pub const ALL: [AutoLock; 5] = [
-        Self::OneMinute,
-        Self::FiveMinutes,
-        Self::FifteenMinutes,
-        Self::ThirtyMinutes,
-        Self::OneHour,
-    ];
+    pub const ALL: [AutoLock; 3] = [Self::OneMinute, Self::FifteenMinutes, Self::OneHour];
 
     pub fn duration(self) -> std::time::Duration {
         std::time::Duration::from_secs(match self {
             Self::OneMinute => 60,
-            Self::FiveMinutes => 5 * 60,
             Self::FifteenMinutes => 15 * 60,
-            Self::ThirtyMinutes => 30 * 60,
             Self::OneHour => 60 * 60,
         })
     }
@@ -377,9 +392,7 @@ impl AutoLock {
     pub fn label(self, locale: crate::i18n::Locale) -> std::borrow::Cow<'static, str> {
         match self {
             Self::OneMinute => crate::i18n::gettext(locale, "After 1 minute"),
-            Self::FiveMinutes => crate::i18n::gettext(locale, "After 5 minutes"),
             Self::FifteenMinutes => crate::i18n::gettext(locale, "After 15 minutes"),
-            Self::ThirtyMinutes => crate::i18n::gettext(locale, "After 30 minutes"),
             Self::OneHour => crate::i18n::gettext(locale, "After 1 hour"),
         }
     }
@@ -473,6 +486,12 @@ pub struct Settings {
         skip_serializing_if = "Option::is_none"
     )]
     pub system_theme_cache: Option<crate::theme::CustomTheme>,
+    /// The theme as ZapFast last wrote it, set only when the file is
+    /// written: a `theme` or `custom_theme` that no longer matches it was
+    /// chosen by something else since (Home Manager, a hand edit, an older
+    /// release).
+    #[serde(default, skip_serializing)]
+    pub(crate) theme_written: Written,
     /// egui zoom factor.
     pub zoom: f32,
     pub sidebar_width: f32,
@@ -483,6 +502,10 @@ pub struct Settings {
     /// Whether Enter sends. Off, Enter adds a line and Ctrl+Enter (Cmd+Enter
     /// on macOS) sends.
     pub enter_sends: bool,
+    /// The picker's tab used last, which the emoji button opens again. A
+    /// value this build does not know reads as Emoji, keeping the rest.
+    #[serde(deserialize_with = "picker_tab_or_emoji")]
+    pub picker_tab: crate::model::PickerTab,
     /// Send read receipts, subject to the account privacy setting.
     pub send_read_receipts: bool,
     /// Send typing state while composing.
@@ -514,15 +537,13 @@ pub struct Settings {
     /// where a closed ZapFast always stays in the Dock, whether it has a
     /// menu-bar item.
     pub keep_running_in_background: bool,
+    /// Linux and Windows: the tray icon's colour.
+    pub tray_icon: TrayIcon,
     /// Desktop notifications while away from the chat.
     pub notifications: bool,
     /// Notifications name the chat and sender and show the message. Off,
     /// every one says only "New message", as behind the app lock.
     pub notification_content: bool,
-    /// Hides names, message previews, and photos in the chat list. The open
-    /// conversation stays readable. Toggled with Ctrl+Shift+B.
-    #[serde(default)]
-    pub privacy_blur: bool,
     /// Sound for new messages, in one-to-one chats and groups alike.
     pub message_sound: NotificationSound,
     /// Sound for group messages that mention us or reply to one of ours, as
@@ -541,6 +562,9 @@ pub struct Settings {
     /// Proxy for WhatsApp, media, and updates, such as
     /// `socks5h://127.0.0.1:9050`. Empty follows `ALL_PROXY` / `HTTPS_PROXY`.
     pub proxy: String,
+    /// The current proxy endpoint the reader agreed calls may bypass.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remembered_call_proxy: Option<crate::proxy::CallProxyKey>,
     /// Ask GitHub once a day whether a newer release exists.
     pub check_for_updates: bool,
     /// Download verified updates in the background; restarting remains explicit.
@@ -586,6 +610,123 @@ pub struct Settings {
     pub window_y: Option<f32>,
     /// Whether the window was maximized when it last closed.
     pub window_maximized: bool,
+    /// The microphone, speaker and camera picked in Settings, for recording,
+    /// playback and calls alike.
+    pub devices: DevicePreferences,
+}
+
+/// The devices picked in Settings, each by the system's own id for it
+/// (fastframe-audio's `DeviceId`, or the camera's id), with the name the
+/// machine gave it when it was picked or last seen.
+///
+/// `None` is the system default for sound, and the first camera the machine
+/// reports for video, since a camera has no system default. A device that is
+/// unplugged keeps its id here, so it is used again once it comes back; until
+/// then the default stands in for it, and its saved name says which it was.
+/// Matching is by id only: the name is for showing. A file from before names
+/// were saved has none until the device is seen again.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DevicePreferences {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub microphone: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub microphone_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub speaker: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub speaker_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub camera: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub camera_name: Option<String>,
+}
+
+impl DevicePreferences {
+    /// The choice for one kind of device.
+    pub fn get(&self, kind: crate::calls::DeviceKind) -> Option<&str> {
+        match kind {
+            crate::calls::DeviceKind::Microphone => self.microphone.as_deref(),
+            crate::calls::DeviceKind::Speaker => self.speaker.as_deref(),
+            crate::calls::DeviceKind::Camera => self.camera.as_deref(),
+        }
+    }
+
+    /// The saved name of the device picked for one kind, if one was saved.
+    pub fn name(&self, kind: crate::calls::DeviceKind) -> Option<&str> {
+        match kind {
+            crate::calls::DeviceKind::Microphone => self.microphone_name.as_deref(),
+            crate::calls::DeviceKind::Speaker => self.speaker_name.as_deref(),
+            crate::calls::DeviceKind::Camera => self.camera_name.as_deref(),
+        }
+    }
+
+    fn slot(
+        &mut self,
+        kind: crate::calls::DeviceKind,
+    ) -> (&mut Option<String>, &mut Option<String>) {
+        match kind {
+            crate::calls::DeviceKind::Microphone => {
+                (&mut self.microphone, &mut self.microphone_name)
+            }
+            crate::calls::DeviceKind::Speaker => (&mut self.speaker, &mut self.speaker_name),
+            crate::calls::DeviceKind::Camera => (&mut self.camera, &mut self.camera_name),
+        }
+    }
+
+    /// Picks a device for one kind, with the name it is listed under; an
+    /// empty id is the default, which keeps no name.
+    pub fn set(
+        &mut self,
+        kind: crate::calls::DeviceKind,
+        id: Option<String>,
+        name: Option<String>,
+    ) {
+        let id = id.filter(|id| !id.is_empty());
+        let name = id.as_ref().and(name.filter(|name| !name.trim().is_empty()));
+        let (slot, saved) = self.slot(kind);
+        *slot = id;
+        *saved = name;
+    }
+
+    /// Takes each picked device's name from the machine's list where it is
+    /// listed, so a device renamed, or picked before names were saved, shows
+    /// its current name once it is seen. Whether anything changed.
+    pub fn refresh_names(&mut self, list: &crate::calls::DeviceList) -> bool {
+        use crate::calls::DeviceKind;
+        let mut changed = false;
+        for kind in [
+            DeviceKind::Microphone,
+            DeviceKind::Speaker,
+            DeviceKind::Camera,
+        ] {
+            let (id, saved) = self.slot(kind);
+            let Some(id) = id.as_deref() else {
+                continue;
+            };
+            let Some(label) = list.label(kind, id) else {
+                continue;
+            };
+            if saved.as_deref() != Some(label) {
+                *saved = Some(label.to_owned());
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// Names a device a call could not find by its saved name rather than its
+    /// id, when it is the one picked here: the machine no longer lists it, so
+    /// the id is all the call has.
+    pub fn name_lost(&self, lost: &mut [crate::calls::LostDevice]) {
+        for device in lost {
+            if self.get(device.kind) == Some(device.name.as_str())
+                && let Some(name) = self.name(device.kind)
+            {
+                device.name = name.to_owned();
+            }
+        }
+    }
 }
 
 impl Default for Settings {
@@ -600,11 +741,13 @@ impl Default for Settings {
             custom_theme: None,
             custom_theme_cache: None,
             system_theme_cache: None,
+            theme_written: Written::default(),
             zoom: 1.0,
             sidebar_width: 300.0,
             search_pane_width: 380.0,
             info_pane_width: 380.0,
             enter_sends: true,
+            picker_tab: crate::model::PickerTab::Emoji,
             send_read_receipts: true,
             send_typing: true,
             auto_download: true,
@@ -618,15 +761,16 @@ impl Default for Settings {
             reaction_emoji: Vec::new(),
             giphy_key: String::new(),
             keep_running_in_background: true,
+            tray_icon: TrayIcon::Colour,
             notifications: true,
             notification_content: true,
-            privacy_blur: false,
             message_sound: NotificationSound::Receive,
             mention_sound: NotificationSound::Alert,
             group_sounds: true,
             download_folder: None,
             keep_chats_archived: true,
             proxy: String::new(),
+            remembered_call_proxy: None,
             check_for_updates: true,
             download_updates_automatically: false,
             save_contacts_to_phone: true,
@@ -644,6 +788,7 @@ impl Default for Settings {
             window_x: None,
             window_y: None,
             window_maximized: false,
+            devices: DevicePreferences::default(),
         }
     }
 }
@@ -687,6 +832,37 @@ impl Settings {
         theme.map(|theme| theme.palette)
     }
 
+    /// Whether the theme in the file was chosen by something other than
+    /// ZapFast since ZapFast last wrote it. A file without the mark, from
+    /// before themes were per account, counts as chosen elsewhere.
+    pub fn theme_chosen_elsewhere(&self) -> bool {
+        self.theme_written.0.as_ref().is_none_or(|written| {
+            written.theme != self.theme || written.custom != self.custom_theme
+        })
+    }
+
+    /// The theme on screen, to be kept as an account's own.
+    pub fn account_theme(&self) -> AccountTheme {
+        AccountTheme {
+            theme: self.theme,
+            custom: self.custom_theme.clone(),
+            custom_cache: self.custom_theme_cache.clone(),
+        }
+    }
+
+    /// Shows an account's own theme. The fields here stay the theme on
+    /// screen: the lock and linking screens draw with it, and an older
+    /// release reads it. Returns whether anything changed.
+    pub fn show_account_theme(&mut self, theme: &AccountTheme) -> bool {
+        if self.account_theme() == *theme {
+            return false;
+        }
+        self.theme = theme.theme;
+        self.custom_theme = theme.custom.clone();
+        self.custom_theme_cache = theme.custom_cache.clone();
+        true
+    }
+
     /// Returns the user key, built-in key, or `None`.
     pub fn effective_giphy_key(&self) -> Option<String> {
         let own = self.giphy_key.trim();
@@ -720,6 +896,12 @@ impl Settings {
     }
 
     pub fn load(path: &Path) -> Self {
+        Self::load_checked(path).0
+    }
+
+    /// [`Settings::load`], and whether a file stood behind it: `false` when
+    /// it is missing, or could not be read or parsed, and defaults stand in.
+    pub fn load_checked(path: &Path) -> (Self, bool) {
         match std::fs::read_to_string(path) {
             Ok(contents) => match serde_json::from_str::<Self>(&contents) {
                 Ok(mut settings) => {
@@ -731,17 +913,17 @@ impl Settings {
                             log::warn!("could not replace the legacy locked-chat code: {error}");
                         }
                     }
-                    settings
+                    (settings, true)
                 }
                 Err(_error) => {
                     log::warn!("settings file is unreadable, using defaults");
-                    Self::default()
+                    (Self::default(), false)
                 }
             },
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Self::default(),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (Self::default(), false),
             Err(error) => {
                 log::warn!("could not read settings: {error}");
-                Self::default()
+                (Self::default(), false)
             }
         }
     }
@@ -772,6 +954,13 @@ impl Settings {
         {
             fields.insert("theme".into(), serde_json::to_value(ThemeChoice::System)?);
             fields.insert("messages_theme".into(), true.into());
+        }
+        if let Some(fields) = value.as_object_mut() {
+            let written = WrittenTheme {
+                theme: self.theme,
+                custom: self.custom_theme.clone(),
+            };
+            fields.insert("theme_written".into(), serde_json::to_value(written)?);
         }
         Ok(value)
     }
@@ -882,10 +1071,67 @@ pub struct AccountSettings {
     /// The chip the Calls page last showed, as
     /// [`crate::model::CallFilter::key`] writes it; `None` shows every call.
     pub call_filter: Option<String>,
-    /// Reminders this account still has to fire. The message body is not
-    /// stored; a click opens the message.
+    /// The theme Settings > Appearance chose while this account was on
+    /// screen. `None` until the account has been shown, which then keeps
+    /// the theme on screen as its own.
+    #[serde(deserialize_with = "or_none", skip_serializing_if = "Option::is_none")]
+    pub theme: Option<AccountTheme>,
+    /// Community JIDs pinned to the top of the Communities tab, in display order.
     #[serde(default)]
-    pub reminders: Vec<crate::reminders::Reminder>,
+    pub pinned_communities: Vec<String>,
+    /// Community JIDs collapsed to their header row in the Communities tab.
+    #[serde(default)]
+    pub collapsed_communities: Vec<String>,
+}
+
+/// Reads a theme that may be unreadable here (a choice a newer release
+/// added, or a damaged edit) as none, so the preferences beside it in the
+/// same file (read receipts, the app lock) are never replaced by defaults.
+fn or_none<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
+/// What ZapFast last wrote to `settings.json`. It describes the file, not a
+/// preference, so two settings that differ only in it compare equal.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(transparent)]
+pub(crate) struct Written(#[serde(deserialize_with = "or_none")] pub(crate) Option<WrittenTheme>);
+
+impl PartialEq for Written {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+/// Which theme ZapFast wrote to `settings.json`, kept beside it so a change
+/// made by something else can be told from one ZapFast made.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct WrittenTheme {
+    pub(crate) theme: ThemeChoice,
+    #[serde(default)]
+    pub(crate) custom: Option<String>,
+}
+
+/// One account's theme: a built-in choice, or a local palette with the copy
+/// of it last read, so the account looks right before the themes folder is
+/// read and after its file goes missing.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AccountTheme {
+    pub theme: ThemeChoice,
+    /// Filename of the local JSON palette, which wins over `theme`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "fastframe_theme::read_cached_theme",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub custom_cache: Option<crate::theme::CustomTheme>,
 }
 
 impl Default for AccountSettings {
@@ -902,7 +1148,9 @@ impl Default for AccountSettings {
             history_prefetch: false,
             list_filter: None,
             call_filter: None,
-            reminders: Vec::new(),
+            theme: None,
+            pinned_communities: Vec::new(),
+            collapsed_communities: Vec::new(),
         }
     }
 }
@@ -921,7 +1169,9 @@ impl AccountSettings {
             history_prefetch: false,
             list_filter: None,
             call_filter: None,
-            reminders: Vec::new(),
+            theme: Some(settings.account_theme()),
+            pinned_communities: Vec::new(),
+            collapsed_communities: Vec::new(),
         }
     }
 
@@ -1014,9 +1264,33 @@ impl AccountRoster {
     }
 }
 
+/// Reads the picker's remembered tab, taking Emoji for a value this build does
+/// not know: a hand-edited or newer tab name must not cost the other settings.
+fn picker_tab_or_emoji<'de, D>(deserializer: D) -> Result<crate::model::PickerTab, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An unknown remembered tab opens Emoji and keeps every other setting.
+    #[test]
+    fn an_unknown_picker_tab_keeps_the_other_settings() {
+        let settings: Settings =
+            serde_json::from_str(r#"{"picker_tab":"gif","enter_sends":false}"#).unwrap();
+        assert_eq!(settings.picker_tab, crate::model::PickerTab::Emoji);
+        assert!(!settings.enter_sends);
+        let settings: Settings = serde_json::from_str(r#"{"picker_tab":"stickers"}"#).unwrap();
+        assert_eq!(settings.picker_tab, crate::model::PickerTab::Stickers);
+        let saved = serde_json::to_string(&settings).unwrap();
+        let read: Settings = serde_json::from_str(&saved).unwrap();
+        assert_eq!(read.picker_tab, crate::model::PickerTab::Stickers);
+    }
 
     #[test]
     fn theme_defaults_to_follow_system_for_new_and_missing_settings() {
@@ -1030,6 +1304,26 @@ mod tests {
         let path = dir.path().join("settings.json");
         std::fs::write(&path, "{}").unwrap();
         assert_eq!(Settings::load(&path).theme, ThemeChoice::System);
+    }
+
+    /// Each theme's name goes through gettext as its own literal, so a
+    /// catalog can say it. No catalog translates these yet, and the template
+    /// is regenerated on main, so this file's own gettext call proves the
+    /// literal. "Messages" is the theme's own name, and stays.
+    #[test]
+    fn theme_names_are_asked_for_in_the_interface_language() {
+        const SOURCE: &str = include_str!("settings.rs");
+        for choice in ThemeChoice::ALL {
+            let shown = choice.said(crate::i18n::Locale::default());
+            assert_eq!(shown, choice.label(), "{choice:?}");
+            if *choice != ThemeChoice::Messages {
+                assert!(
+                    SOURCE.contains(&format!("gettext(locale, \"{}\")", choice.label())),
+                    "{choice:?}: {:?} is not a gettext literal",
+                    choice.label()
+                );
+            }
+        }
     }
 
     #[test]
@@ -1165,6 +1459,25 @@ mod tests {
         );
     }
 
+    #[test]
+    fn the_tray_icon_stays_in_colour_unless_chosen_and_round_trips() {
+        assert_eq!(Settings::default().tray_icon, TrayIcon::Colour);
+        for (choice, word) in [
+            (TrayIcon::Colour, "colour"),
+            (TrayIcon::White, "white"),
+            (TrayIcon::Black, "black"),
+        ] {
+            let settings = Settings {
+                tray_icon: choice,
+                ..Settings::default()
+            };
+            let json = serde_json::to_value(&settings).unwrap();
+            assert_eq!(json["tray_icon"], word);
+            let restored: Settings = serde_json::from_value(json).unwrap();
+            assert_eq!(restored.tray_icon, choice);
+        }
+    }
+
     /// The geometry fastframe-shell remembers lands in the settings' own
     /// fields and comes back from a saved file unchanged.
     #[test]
@@ -1269,6 +1582,249 @@ mod tests {
         assert!(!settings.enter_sends);
         assert!(settings.custom_theme_cache.is_none());
         assert_eq!(settings.custom_theme.as_deref(), Some("mine.json"));
+    }
+
+    /// Account settings from before themes were per account have none, which
+    /// the app fills with the theme on screen; an account's own theme, local
+    /// palette and its cached copy included, survives a save and a load.
+    #[test]
+    fn an_accounts_theme_round_trips_and_older_files_have_none() {
+        let older: AccountSettings = serde_json::from_str(r#"{"notifications":false}"#).unwrap();
+        assert!(!older.notifications);
+        assert!(older.theme.is_none());
+        assert!(!serde_json::to_string(&older).unwrap().contains("theme"));
+
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("settings.json");
+        let theme = AccountTheme {
+            theme: ThemeChoice::Messages,
+            custom: Some("mine.json".into()),
+            custom_cache: Some(crate::theme::CustomTheme {
+                filename: "mine.json".into(),
+                palette: crate::theme::Palette::light(),
+            }),
+        };
+        let settings = AccountSettings {
+            theme: Some(theme.clone()),
+            ..AccountSettings::default()
+        };
+        settings.save(&path).unwrap();
+        assert_eq!(AccountSettings::load(&path).theme, Some(theme));
+    }
+
+    /// A theme this release cannot read (a choice a newer one added, or a
+    /// damaged edit) is dropped on its own: the privacy and lock settings
+    /// in the same file are kept.
+    #[test]
+    fn an_unreadable_theme_keeps_the_rest_of_the_file() {
+        let account: AccountSettings =
+            serde_json::from_str(r#"{"send_read_receipts": false, "theme": {"theme": "sepia"}}"#)
+                .unwrap();
+        assert!(!account.send_read_receipts);
+        assert_eq!(account.theme, None);
+
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("settings.json");
+        std::fs::write(
+            &path,
+            r#"{"app_lock_hash": "kept", "theme": "dark", "theme_written": {"theme": 7}}"#,
+        )
+        .unwrap();
+        let settings = Settings::load(&path);
+        assert_eq!(settings.app_lock_hash.as_deref(), Some("kept"));
+        assert_eq!(settings.theme, ThemeChoice::Dark);
+        assert!(settings.theme_chosen_elsewhere());
+    }
+
+    /// ZapFast marks the theme it writes, so a theme changed in the file by
+    /// something else (Home Manager merges declared keys into it) is told
+    /// from one ZapFast wrote, Messages included.
+    #[test]
+    fn a_theme_changed_in_the_file_is_told_from_one_zapfast_wrote() {
+        assert!(Settings::default().theme_chosen_elsewhere(), "no mark yet");
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("settings.json");
+        let settings = Settings {
+            theme: ThemeChoice::Messages,
+            ..Settings::default()
+        };
+        settings.save(&path).unwrap();
+        let loaded = Settings::load(&path);
+        assert_eq!(loaded.theme, ThemeChoice::Messages);
+        assert!(!loaded.theme_chosen_elsewhere());
+
+        let mut file: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        file["theme"] = "dark".into();
+        file["messages_theme"] = false.into();
+        std::fs::write(&path, file.to_string()).unwrap();
+        let edited = Settings::load(&path);
+        assert_eq!(edited.theme, ThemeChoice::Dark);
+        assert!(edited.theme_chosen_elsewhere());
+
+        file["theme"] = "system".into();
+        file["messages_theme"] = true.into();
+        file["custom_theme"] = "mine.json".into();
+        std::fs::write(&path, file.to_string()).unwrap();
+        assert!(Settings::load(&path).theme_chosen_elsewhere());
+    }
+
+    /// The first account, moved over from a single-account setup, keeps the
+    /// theme that setup showed, and showing it changes nothing.
+    #[test]
+    fn the_legacy_account_keeps_the_theme_on_screen() {
+        let mut settings = Settings {
+            theme: ThemeChoice::Light,
+            ..Settings::default()
+        };
+        let theme = AccountSettings::from_legacy(&settings).theme.unwrap();
+        assert_eq!(theme.theme, ThemeChoice::Light);
+        assert!(!settings.show_account_theme(&theme));
+        let dark = AccountTheme {
+            theme: ThemeChoice::Dark,
+            custom: None,
+            custom_cache: None,
+        };
+        assert!(settings.show_account_theme(&dark));
+        assert_eq!(settings.theme, ThemeChoice::Dark);
+    }
+
+    #[test]
+    fn picked_devices_round_trip_and_older_files_keep_the_defaults() {
+        use crate::calls::DeviceKind;
+
+        let older: Settings = serde_json::from_str(r#"{"zoom": 1.0}"#).expect("parses");
+        assert_eq!(older.devices, DevicePreferences::default());
+        let written = serde_json::to_string(&Settings::default()).expect("writes");
+        assert!(
+            !written.contains("microphone"),
+            "the default writes no device ids: {written}"
+        );
+
+        let mut settings = Settings::default();
+        settings.devices.set(
+            DeviceKind::Microphone,
+            Some("alsa_input.usb-mic".into()),
+            Some("USB Microphone".into()),
+        );
+        settings.devices.set(
+            DeviceKind::Camera,
+            Some("1".into()),
+            Some("USB Webcam".into()),
+        );
+        settings.devices.set(
+            DeviceKind::Speaker,
+            Some(String::new()),
+            Some("Desk".into()),
+        );
+        assert_eq!(
+            settings.devices.get(DeviceKind::Microphone),
+            Some("alsa_input.usb-mic")
+        );
+        assert_eq!(
+            settings.devices.get(DeviceKind::Speaker),
+            None,
+            "an empty id is the default"
+        );
+        assert_eq!(settings.devices.name(DeviceKind::Speaker), None);
+        assert_eq!(
+            settings.devices.name(DeviceKind::Camera),
+            Some("USB Webcam")
+        );
+        let read: Settings =
+            serde_json::from_str(&serde_json::to_string(&settings).expect("writes"))
+                .expect("reads");
+        assert_eq!(read.devices, settings.devices);
+    }
+
+    /// A file from before names were saved has ids only: it loads, with no
+    /// names, and keeps the ids.
+    #[test]
+    fn picked_devices_from_before_names_load_with_their_ids() {
+        use crate::calls::DeviceKind;
+
+        let older: Settings = serde_json::from_str(
+            r#"{"devices": {"microphone": "alsa_input.usb-mic", "camera": "1"}}"#,
+        )
+        .expect("parses");
+        assert_eq!(
+            older.devices.get(DeviceKind::Microphone),
+            Some("alsa_input.usb-mic")
+        );
+        assert_eq!(older.devices.get(DeviceKind::Camera), Some("1"));
+        assert_eq!(older.devices.name(DeviceKind::Microphone), None);
+        assert_eq!(older.devices.name(DeviceKind::Camera), None);
+    }
+
+    /// A picked device the machine lists again takes the name it has now,
+    /// whether it had none saved or another one; one not listed keeps its own.
+    #[test]
+    fn picked_devices_take_their_current_names_when_seen_again() {
+        use crate::calls::{AudioDevice, CameraDevice, DeviceKind, DeviceList};
+
+        let mut devices = DevicePreferences {
+            microphone: Some("usb-mic".into()),
+            speaker: Some("desk".into()),
+            speaker_name: Some("Old Speakers".into()),
+            camera: Some("gone".into()),
+            camera_name: Some("USB Webcam".into()),
+            ..DevicePreferences::default()
+        };
+        let list = DeviceList {
+            microphones: vec![AudioDevice {
+                id: "usb-mic".into(),
+                label: "USB Microphone".into(),
+            }],
+            speakers: vec![AudioDevice {
+                id: "desk".into(),
+                label: "Desk Speakers".into(),
+            }],
+            cameras: vec![CameraDevice {
+                id: "0".into(),
+                label: "Integrated Camera".into(),
+            }],
+        };
+        assert!(devices.refresh_names(&list));
+        assert_eq!(devices.name(DeviceKind::Microphone), Some("USB Microphone"));
+        assert_eq!(devices.name(DeviceKind::Speaker), Some("Desk Speakers"));
+        assert_eq!(
+            devices.name(DeviceKind::Camera),
+            Some("USB Webcam"),
+            "an unplugged camera keeps its saved name"
+        );
+        assert_eq!(devices.get(DeviceKind::Camera), Some("gone"));
+        assert!(!devices.refresh_names(&list), "nothing changes twice");
+    }
+
+    /// A call names a picked device it cannot find by the saved name, not
+    /// the id; a device with no saved name, or another one, is left alone.
+    #[test]
+    fn a_lost_picked_device_is_named_by_its_saved_name() {
+        use crate::calls::{DeviceKind, LostDevice};
+
+        let devices = DevicePreferences {
+            microphone: Some("alsa_input.usb-mic".into()),
+            camera: Some("cam-1".into()),
+            camera_name: Some("USB Webcam".into()),
+            ..DevicePreferences::default()
+        };
+        let mut lost = vec![
+            LostDevice {
+                kind: DeviceKind::Camera,
+                name: "cam-1".into(),
+            },
+            LostDevice {
+                kind: DeviceKind::Microphone,
+                name: "alsa_input.usb-mic".into(),
+            },
+            LostDevice {
+                kind: DeviceKind::Speaker,
+                name: "Headset".into(),
+            },
+        ];
+        devices.name_lost(&mut lost);
+        let names: Vec<&str> = lost.iter().map(|device| device.name.as_str()).collect();
+        assert_eq!(names, ["USB Webcam", "alsa_input.usb-mic", "Headset"]);
     }
 
     #[test]
@@ -1503,6 +2059,22 @@ mod tests {
         let roster = AccountRoster::load(&dir.path().join("accounts.json")).unwrap();
         assert_eq!(roster, AccountRoster::default());
     }
+
+    #[test]
+    fn loading_says_whether_the_file_stood_behind_the_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        assert!(
+            !Settings::load_checked(&path).1,
+            "a missing file is reported"
+        );
+        Settings::default().save(&path).unwrap();
+        assert!(Settings::load_checked(&path).1);
+        std::fs::write(&path, "{ not json").unwrap();
+        let (settings, loaded) = Settings::load_checked(&path);
+        assert!(!loaded, "an unreadable file is reported");
+        assert_eq!(settings, Settings::default());
+    }
 }
 
 #[cfg(test)]
@@ -1545,16 +2117,11 @@ mod giphy_tests {
     }
 
     #[test]
-    fn auto_lock_keeps_the_original_choices_and_adds_five_and_thirty_minutes() {
-        assert_eq!(AutoLock::FiveMinutes.duration().as_secs(), 5 * 60);
-        assert_eq!(AutoLock::ThirtyMinutes.duration().as_secs(), 30 * 60);
-        assert_eq!(AutoLock::ALL.len(), 5);
-        let older: Settings =
-            serde_json::from_str(r#"{"app_lock_after":"fifteen_minutes"}"#).unwrap();
-        assert_eq!(older.app_lock_after, AutoLock::FifteenMinutes);
-        assert!(!older.privacy_blur);
-        let account: AccountSettings = serde_json::from_str(r#"{"notifications":true}"#).unwrap();
-        assert!(account.reminders.is_empty());
+    fn hex_with_other_letters_is_refused() {
+        assert_eq!(unhex("00ff"), Some(vec![0, 255]));
+        for value in ["0", "zz", "aéa", "+f"] {
+            assert_eq!(unhex(value), None, "{value}");
+        }
     }
 
     #[test]

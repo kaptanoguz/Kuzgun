@@ -1,6 +1,6 @@
 ---
 title: WhatsApp on Linux
-description: WhatsApp has no Linux app. Kuzgun is a native WhatsApp client for Linux, installed from a .deb on Debian, Ubuntu and their derivatives.
+description: WhatsApp has no Linux app. ZapFast is a native WhatsApp client for Linux, with packages for Arch, Fedora, Debian, Ubuntu, Nix, Flatpak and AppImage.
 permalink: /whatsapp-on-linux/
 nav_order: 4
 seo:
@@ -20,25 +20,32 @@ Linux desktop you have three choices:
   about a gigabyte of memory.
 - **An app that wraps WhatsApp Web.** It gives WhatsApp a window and a tray
   icon, but inside it is still the web page and a browser engine.
-- **A native client such as Kuzgun.** It speaks WhatsApp's linked-device
+- **A native client such as ZapFast.** It speaks WhatsApp's linked-device
   protocol itself, with no web page and no browser engine.
 
-Kuzgun is a single binary written in Rust. In our Linux test it opens in
+ZapFast is a single binary written in Rust. In our Linux test it opens in
 under a second and uses about 200 MB of memory, against 1.13 GB for WhatsApp
 Web and its Chromium processes. [See the measurements](/benchmarks/).
 
-<img class="VPImage dark" src="{{ '/screenshot.png' | relative_url }}" alt="Kuzgun showing a conversation with an attachment, voice messages, reactions, a quoted reply, and a link preview" width="1800" height="1360">
-<img class="VPImage light" src="{{ '/screenshot-light.png' | relative_url }}" alt="Kuzgun showing a conversation with an attachment, voice messages, reactions, a quoted reply, and a link preview" width="1800" height="1360">
+<img class="VPImage dark" src="{{ '/screenshot.png' | relative_url }}" alt="ZapFast showing a conversation with an attachment, voice messages, reactions, a quoted reply, and a link preview" width="1800" height="1360">
+<img class="VPImage light" src="{{ '/screenshot-light.png' | relative_url }}" alt="ZapFast showing a conversation with an attachment, voice messages, reactions, a quoted reply, and a link preview" width="1800" height="1360">
 
 ## Install it
 
-Every Linux package is on the [download page](/download/#linux). In short:
+Run this in a terminal:
 
-| Distribution | How |
-| --- | --- |
-| Debian, Ubuntu, Linux Mint, Pop!_OS | the `.deb` from the download page: `sudo apt install ./kuzgun_*_amd64.deb` (or `_arm64.deb`) |
+```sh
+curl -fsSL https://zapfast.rocks/install | sh
+```
 
-Then open Kuzgun and link it from your phone, under **Linked devices**,
+It adds Plenty's signed package repository to apt, dnf, zypper or pacman and
+installs ZapFast, so it updates with the rest of your system. It works on
+Debian, Ubuntu, Linux Mint, Pop!_OS, Fedora, openSUSE, Arch, Manjaro,
+CachyOS and Omarchy. If it doesn't work for you, the download page has
+[every other way to install](/download/#if-the-installer-doesnt-work): the
+AUR, Nix and Home Manager, Flatpak, the AppImage and more.
+
+Then open ZapFast and link it from your phone, under **Linked devices**,
 with the QR code or a code sent to your number. [Getting started](/getting-started/)
 walks through it.
 
@@ -49,45 +56,44 @@ walks through it.
   your phone as you scroll.
 - **Voice and video calls.** Place and answer one-to-one calls, with your
   choice of microphone, speaker and camera.
-- **It stays running.** Closing the window keeps Kuzgun in the tray, and
+- **It stays running.** Closing the window keeps ZapFast in the tray, and
   notifications open the chat at the message they announced.
 - **Your desktop's look.** Light, dark or the system's, your own colour
   themes, and on Omarchy your desktop theme.
 - **Several numbers.** Link more than one WhatsApp number and switch between
   them in one window.
 
-[Everything Kuzgun does](/what-is-kuzgun/), and what it does not do yet.
+[Everything ZapFast does](/what-is-zapfast/), and what it does not do yet.
 
 ## Questions
 
 ### Can you install WhatsApp on Linux?
 
 Not WhatsApp's own app: there isn't one. You can use WhatsApp Web in a
-browser, or install a client such as Kuzgun, which links to your account
+browser, or install a client such as ZapFast, which links to your account
 the way WhatsApp Web does.
 
 ### How do I use WhatsApp on Ubuntu?
 
-Download the `.deb` from the [download page](/download/#linux), install it
-with `sudo apt install ./kuzgun_*_amd64.deb`, open Kuzgun from your apps,
-and scan the QR code with your phone under **Linked devices**.
+Run `curl -fsSL https://zapfast.rocks/install | sh` in a terminal, open
+ZapFast from your apps, and scan the QR code with your phone under **Linked devices**.
 
 ### Does my phone need to stay on?
 
-No. Kuzgun is a linked device, like WhatsApp Web, so it sends and receives
+No. ZapFast is a linked device, like WhatsApp Web, so it sends and receives
 messages while your phone is off. Older history comes from your phone, so
-scrolling further back than Kuzgun has stored waits for the phone to be
+scrolling further back than ZapFast has stored waits for the phone to be
 online.
 
 ### Is it free?
 
-Yes. Kuzgun is open source under the MIT licence, and the code is
-[on GitHub](https://github.com/kaptanoguz/Kuzgun).
+Yes. ZapFast is open source under the MIT licence, and the code is
+[on GitHub](https://github.com/crmne/zapfast).
 
 ### Is it safe for my account?
 
-Kuzgun is an unofficial client, and using one may be against WhatsApp's
+ZapFast is an unofficial client, and using one may be against WhatsApp's
 terms. It links as a normal companion device and never automates or sends
 messages in bulk, but WhatsApp may still restrict accounts that use
-unofficial clients. [Account safety](/what-is-kuzgun/#account-safety) says
+unofficial clients. [Account safety](/what-is-zapfast/#account-safety) says
 more.

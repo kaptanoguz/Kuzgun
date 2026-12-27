@@ -1,7 +1,7 @@
 //! Spoken labels for screen readers: the text NVDA reads for a message, built
 //! from plain data so it can be tested without a UI.
 
-use crate::i18n::{Locale, gettext, ngettext};
+use crate::i18n::{Locale, gettext, ngettext, pgettext_with_fallback};
 use crate::model::{Content, Delivery, OnceMedia, Reaction};
 
 /// Everything read for one message, in reading order.
@@ -40,7 +40,7 @@ pub struct MessageLabel<'a> {
 /// placeholders in whatever order its language needs, and a value that itself
 /// contains `{name}` is never filled again. Braces that name no value stay as
 /// written.
-pub(crate) fn fill(template: &str, values: &[(&str, &str)]) -> String {
+pub fn fill(template: &str, values: &[(&str, &str)]) -> String {
     let mut out = String::with_capacity(template.len());
     let mut rest = template;
     while let Some(open) = rest.find('{') {
@@ -109,7 +109,7 @@ pub fn message_label(locale: Locale, label: &MessageLabel<'_>) -> String {
     }
     parts.extend(label.notices.iter().cloned());
     if label.unread {
-        parts.push(gettext(locale, "Unread").into_owned());
+        parts.push(pgettext_with_fallback(locale, "message status", "Unread").into_owned());
     }
     parts.push(spoken(without_push_marker(label.sender)));
     parts.push(spoken(label.body));
@@ -195,7 +195,26 @@ pub fn content_description(locale: Locale, content: &Content, text: &str) -> Str
     };
     let seconds = |seconds: &Option<u32>| seconds.map(crate::util::duration).unwrap_or_default();
     match content {
-        Content::Text { .. } | Content::Interactive { .. } => text.to_owned(),
+        Content::Text { .. } => text.to_owned(),
+        Content::Interactive { card, .. } => {
+            if let Some(name) = content.document_name() {
+                let body = if card
+                    .as_ref()
+                    .is_some_and(|card| card.body.is_empty() && card.buttons.is_empty())
+                {
+                    ""
+                } else {
+                    text
+                };
+                join(vec![
+                    gettext(locale, "Document").into_owned(),
+                    name.to_owned(),
+                    body.to_owned(),
+                ])
+            } else {
+                text.to_owned()
+            }
+        }
         Content::Image { .. } => join(vec![gettext(locale, "Photo").into_owned(), text.to_owned()]),
         Content::Video {
             seconds: length,
@@ -241,6 +260,11 @@ pub fn content_description(locale: Locale, content: &Content, text: &str) -> Str
             address.clone().unwrap_or_default(),
         ]),
         Content::LiveLocation { ended: false, .. } => gettext(locale, "Live location").into_owned(),
+        Content::GroupInvitation { name, .. } => join(vec![
+            gettext(locale, "Group invite").into_owned(),
+            name.clone().unwrap_or_default(),
+            text.to_owned(),
+        ]),
         Content::Contact { display_name, .. } => join(vec![
             gettext(locale, "Contact").into_owned(),
             display_name.clone(),
@@ -267,7 +291,7 @@ pub fn content_description(locale: Locale, content: &Content, text: &str) -> Str
         Content::Revoked => gettext(locale, "This message was deleted").into_owned(),
         Content::Unsupported { what } => fill(
             &gettext(locale, "Unsupported message ({what})"),
-            &[("what", what)],
+            &[("what", &crate::model::unsupported_kind(locale, what))],
         ),
         Content::PhoneOnly {
             live_location: true,
@@ -330,6 +354,9 @@ pub fn attachment_state(locale: Locale, content: &Content, auto: bool) -> Option
         | Content::Audio { media, .. }
         | Content::Document { media, .. }
         | Content::Sticker { media, .. } => media,
+        Content::Interactive {
+            card: Some(card), ..
+        } => &card.document.as_ref()?.media,
         _ => return None,
     };
     if media.path.is_some() {

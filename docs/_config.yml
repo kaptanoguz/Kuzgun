@@ -1,15 +1,12 @@
-title: Kuzgun
-kuzgun_version: "0.22.6"
-release_asset_prefix: kuzgun
-release_app_name: Kuzgun
+title: ZapFast
+zapfast_version: "0.22.2"
+release_asset_prefix: zapfast
+release_app_name: ZapFast
 description: A fast, lightweight WhatsApp app for Linux, macOS, and Windows.
 lang: en-US
 timezone: Europe/Berlin
-# GitHub Pages serves this project at /Kuzgun on the user site. `url` is
-# only the host: putting the repository path here made every sitemap URL
-# start at github.com, so IndexNow looked for its key on the wrong site.
-url: https://kaptanoguz.github.io
-baseurl: /Kuzgun
+url: https://zapfast.rocks
+baseurl: ""
 logo: /assets/images/logo.svg
 image: /screenshot.png
 
@@ -53,37 +50,39 @@ defaults:
 jekyll_vitepress:
   versions:
     next: true
-  # Stable pages are built from the newest release tag, which still records
-  # the repository URL. Point that build at GitHub Pages before Jekyll runs.
-  build:
-    before_build:
-      - ruby ../.github/scripts/docs-pages-url.rb
+    # The installer always comes from main, so a fix to it reaches people
+    # without a new release.
+    overlay:
+      - install
   seo:
     page_type: TechArticle
     image:
       path: /screenshot.png
-      alt: Kuzgun showing a chat with a photo, a voice message, a quoted reply, and a link preview
+      alt: ZapFast showing a chat with a photo, a voice message, a quoted reply, and a link preview
     publisher:
       type: Person
-      name: Oguz Kaptan
-      url: https://github.com/kaptanoguz
+      name: Carmine Paolino
+      url: https://paolino.me
       same_as:
-        - https://github.com/kaptanoguz/Kuzgun
+        - https://github.com/crmne/zapfast
   llms:
-    title: Kuzgun
+    title: ZapFast
     description: >-
-      Documentation for Kuzgun, a native WhatsApp client for chats, voice
+      Documentation for ZapFast, a native WhatsApp client for chats, voice
       messages, attachments, and notifications on Linux, macOS, and Windows.
     full: true
     details: >-
       Covers installation, phone linking, everyday use, settings, and the
       WhatsApp connection. Source is on
-      [GitHub](https://github.com/kaptanoguz/Kuzgun).
+      [GitHub](https://github.com/crmne/zapfast).
+  nav_cta:
+    text: Get started
+    url: /getting-started/
   branding:
-    site_title: Kuzgun
+    site_title: ZapFast
     logo:
       default: /assets/images/logo.svg
-      alt: Kuzgun
+      alt: ZapFast
   syntax:
     light_theme: github
     dark_theme: github.dark
@@ -91,9 +90,9 @@ jekyll_vitepress:
     enabled: true
     show_on_docs: false
     message: >-
-      Maintained by <a href="https://github.com/kaptanoguz" target="_blank" rel="noreferrer">Oguz Kaptan</a>.
+      Brought to you by <a href="https://paolino.me" target="_blank" rel="noreferrer">Carmine Paolino</a>, maker of
     copyright: >-
-      <span class="footer-built-with">Docs built with <a href="https://jekyll-vitepress.dev" target="_blank" rel="noreferrer">Jekyll VitePress</a>. Kuzgun is an independent project, not affiliated with or endorsed by WhatsApp LLC or Meta. WhatsApp is a trademark of WhatsApp LLC.</span>
+      <span class="footer-brand-links"><a href="https://chatwithwork.com" class="footer-chatwithwork-link" target="_blank" rel="noreferrer"><img class="footer-chatwithwork-logo theme-image light" src="https://chatwithwork.com/logotype.svg" alt="Chat with Work"><img class="footer-chatwithwork-logo theme-image dark" src="https://chatwithwork.com/logotype-dark.svg" alt="Chat with Work"></a><a href="https://rubyllm.com" class="footer-rubyllm-link" target="_blank" rel="noreferrer"><img class="footer-rubyllm-logo theme-image light" src="https://rubyllm.com/assets/images/logotype.svg" alt="RubyLLM"><img class="footer-rubyllm-logo theme-image dark" src="https://rubyllm.com/assets/images/logotype_dark.svg" alt="RubyLLM"></a><a href="https://paolino.me/projects" target="_blank" rel="noreferrer" aria-label="More projects by Carmine Paolino">and more</a></span><br><span class="footer-built-with">Docs built with <a href="https://jekyll-vitepress.dev" target="_blank" rel="noreferrer">Jekyll VitePress</a>. ZapFast is an independent project, not affiliated with or endorsed by WhatsApp LLC or Meta. WhatsApp is a trademark of WhatsApp LLC.</span>
   doc_footer:
     enabled: true
     previous_label: Previous page
@@ -104,15 +103,17 @@ jekyll_vitepress:
     format: "%Y-%m-%d %H:%M"
   edit_link:
     enabled: true
-    pattern: "https://github.com/kaptanoguz/Kuzgun/edit/main/docs/:path"
+    pattern: "https://github.com/crmne/zapfast/edit/main/docs/:path"
     text: Edit this page on GitHub
   github_star:
     enabled: true
-    repository: kaptanoguz/Kuzgun
+    repository: crmne/zapfast
     text: Star
     show_count: true
   github_sponsor:
-    enabled: false
+    enabled: true
+    user: crmne
+    text: Sponsor
 
 plugins:
   - jekyll-redirect-from

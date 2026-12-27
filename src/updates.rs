@@ -11,16 +11,30 @@ pub use fastframe_update::{
 };
 use fastframe_update::{MacConfig, ReqwestTransport, UpdateConfig};
 
+/// How the last check for a newer release went. A release it found is
+/// `App::update`, which outlives later checks.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum CheckState {
+    /// No check has finished since ZapFast started.
+    #[default]
+    Unchecked,
+    Checking,
+    /// GitHub answered.
+    Checked,
+    /// GitHub could not be asked, and why.
+    Failed(String),
+}
+
 /// ZapFast's releases and the names its installations have had.
 pub const CONFIG: UpdateConfig = UpdateConfig {
     // Cask and bundle names from before the rename. This also accepts
     // fastsapp-* marker files and `fastsapp <version>` answers, which no
     // release produces.
-    legacy_names: &["zapfast", "fastsapp"],
+    legacy_names: &["fastsapp"],
     macos: MacConfig {
-        bundle_ids: &["io.github.kaptanoguz.Kuzgun"],
-        executable_names: &["kuzgun"],
-        legacy_bundle_names: &[],
+        bundle_ids: &["me.paolino.fastsapp"],
+        executable_names: &[],
+        legacy_bundle_names: &["FastsApp.app"],
     },
     publisher_key: Some(include_str!("../assets/update-public-key.hex")),
     // The next release key, backed up outside GitHub. Releases stay signed
@@ -28,16 +42,17 @@ pub const CONFIG: UpdateConfig = UpdateConfig {
     additional_publisher_keys: &[include_str!("../assets/update-public-key-next.hex")],
     ..UpdateConfig::new(
         "kaptanoguz/Kuzgun",
-        "Kuzgun",
-        "kuzgun",
+        "ZapFast",
+        "zapfast",
         env!("CARGO_PKG_VERSION"),
     )
 };
 
 /// An updater on the proxy-aware reqwest client.
 pub fn updater() -> anyhow::Result<Updater> {
+    crate::proxy::https_ready();
     let mut builder = reqwest::blocking::Client::builder();
-    if let Some(proxy) = crate::proxy::reqwest_proxy() {
+    if let Some(proxy) = crate::proxy::reqwest_proxy().map_err(anyhow::Error::msg)? {
         builder = builder.proxy(proxy);
     }
     Ok(Updater::new(CONFIG, ReqwestTransport::new(builder)?))
@@ -51,8 +66,7 @@ mod tests {
     fn update_config_is_valid() {
         CONFIG.validate().unwrap();
         assert_eq!(CONFIG.current_version, env!("CARGO_PKG_VERSION"));
-        assert_eq!(CONFIG.slug, "kuzgun");
-        assert_eq!(CONFIG.repository, "kaptanoguz/Kuzgun");
+        assert_eq!(CONFIG.slug, "zapfast");
     }
 
     #[test]

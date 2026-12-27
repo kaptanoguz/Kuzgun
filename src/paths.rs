@@ -27,7 +27,13 @@ const DIR_QUALIFIER: &str = "io.github";
 const DIR_ORGANIZATION: &str = "kaptanoguz";
 
 impl AppDirs {
+    /// The platform's folders, or the ones `KUZGUN_CONFIG_DIR`,
+    /// `KUZGUN_STATE_DIR` and `KUZGUN_CACHE_DIR` name.
     pub fn discover() -> Self {
+        Self::platform().with_overrides(|key| std::env::var_os(key))
+    }
+
+    fn platform() -> Self {
         match Self::of(DIR_NAME) {
             Some(dirs) => dirs,
             None => {
@@ -40,6 +46,28 @@ impl AppDirs {
                 }
             }
         }
+    }
+
+    /// Each variable is the folder itself, as an absolute path: a relative one
+    /// would name another folder with every place Kuzgun starts from.
+    fn with_overrides(mut self, lookup: impl Fn(&str) -> Option<std::ffi::OsString>) -> Self {
+        let mut moved = false;
+        for (key, dir) in [
+            ("KUZGUN_CONFIG_DIR", &mut self.config),
+            ("KUZGUN_STATE_DIR", &mut self.state),
+            ("KUZGUN_CACHE_DIR", &mut self.cache),
+        ] {
+            if let Some(path) = lookup(key).map(PathBuf::from).filter(|p| p.is_absolute()) {
+                *dir = path;
+                moved = true;
+            }
+        }
+        // Both keep a `stickers` folder: the saved ones and the phone's,
+        // which may be deleted.
+        if moved && self.cache == self.state {
+            self.cache.push("cache");
+        }
+        self
     }
 
     /// Standard platform directories for the app.
@@ -63,38 +91,18 @@ impl AppDirs {
 
     /// Adopts earlier names, newest first, without replacing existing data.
     /// Call only after acquiring the instance guard, and never for demo runs.
-    ///
-    /// ZapFast's directories move when Kuzgun's do not exist yet, so a paired
-    /// session and its archive come across. Archive keys are copied to the
-    /// new paths before anything is renamed.
     pub fn adopt_previous_names(&self) -> std::io::Result<()> {
-        self.adopt_legacy(
-            [
-                ("me", "paolino", "zapfast"),
-                ("me", "paolino", "fastsapp"),
-                ("me", "paolino", "fastwhatsapp"),
-            ],
-            crate::archive::rehome_archive_key,
-        )
-    }
-
-    fn adopt_legacy(
-        &self,
-        previous: [(&str, &str, &str); 3],
-        rehome: impl Fn(&Path, &Path) -> anyhow::Result<()>,
-    ) -> std::io::Result<()> {
-        for (qualifier, organization, name) in previous {
+        let platform = Self::platform();
+        for (qualifier, organization, name) in [
+            ("me", "paolino", "zapfast"),
+            ("me", "paolino", "fastsapp"),
+            ("me", "paolino", "fastwhatsapp"),
+        ] {
             if let Some(old) = Self::from_project(qualifier, organization, name) {
-                // A Kuzgun directory that already exists keeps its own data.
-                if !self.state.exists() {
-                    self.rehome_archives(&old, &rehome)?;
+                if !self.state.exists() && self.state == platform.state {
+                    self.rehome_archives(&old, &crate::archive::rehome_archive_key)?;
                 }
-                self.adopt(&old)?;
-            }
-            if let (Some(from), Some(to)) =
-                (eframe::storage_dir(name), eframe::storage_dir(DIR_NAME))
-            {
-                adopt_directory(&from, &to)?;
+                self.adopt(&old, &platform)?;
             }
         }
         Ok(())
@@ -106,7 +114,14 @@ impl AppDirs {
         old: &Self,
         rehome: &impl Fn(&Path, &Path) -> anyhow::Result<()>,
     ) -> std::io::Result<()> {
-        for (from, to) in archive_pairs(&old.state, &self.state) {
+        let pairs = [
+            (old.state.join("archive.db"), self.state.join("archive.db")),
+            (
+                old.state.join("accounts").join("1").join("archive.db"),
+                self.state.join("accounts").join("1").join("archive.db"),
+            ),
+        ];
+        for (from, to) in pairs {
             if from.is_file() && !to.exists() {
                 rehome(&from, &to).map_err(|error| std::io::Error::other(format!("{error:#}")))?;
             }
@@ -114,13 +129,18 @@ impl AppDirs {
         Ok(())
     }
 
-    fn adopt(&self, old: &Self) -> std::io::Result<()> {
-        for (from, to) in [
-            (&old.config, &self.config),
-            (&old.state, &self.state),
-            (&old.cache, &self.cache),
+    /// Moves `old`'s folders to the platform's. One that a variable moved
+    /// away stays as the person set it up: it may be on another disk, or
+    /// belong to a second profile.
+    fn adopt(&self, old: &Self, platform: &Self) -> std::io::Result<()> {
+        for (from, usual, to) in [
+            (&old.config, &platform.config, &self.config),
+            (&old.state, &platform.state, &self.state),
+            (&old.cache, &platform.cache, &self.cache),
         ] {
-            adopt_directory(from, to)?;
+            if to == usual {
+                adopt_directory(from, to)?;
+            }
         }
         Ok(())
     }
@@ -180,7 +200,9 @@ impl AppDirs {
     /// When the account folder already holds a linked session, the files at
     /// the root are not a setup waiting to move: nothing here writes there,
     /// so a build from before 0.19 made them after the move (#620). Both stay
-    /// as they are and the account folder is the one used.
+    /// as they are and the account folder is the one used. Only an archive
+    /// left without its session, beside an account folder without an archive,
+    /// is the rest of an interrupted move and follows.
     pub fn adopt_single_account(&self) -> std::io::Result<()> {
         self.adopt_single_account_with(|from, to| {
             crate::archive::copy_archive_key(from, to)
@@ -208,10 +230,17 @@ impl AppDirs {
             .filter(|name| self.state.join(name).exists())
             .collect();
         let dest = self.account(&AccountId::first());
-        if !pending.is_empty() && dest.session_db().exists() {
+        // The session moves before the archive, so a move that stopped between
+        // them leaves only the archive here and none in the account folder. A
+        // linked account that has started once has an archive of its own, and
+        // an older build beside it makes both databases here.
+        let interrupted = pending.contains(&"archive.db")
+            && pending.iter().all(|name| name.starts_with("archive.db"))
+            && !dest.archive_db().exists();
+        if !pending.is_empty() && dest.session_db().exists() && !interrupted {
             log::warn!(
                 "single-account files beside a linked account folder are left alone: an older \
-                 Kuzgun may still be installed"
+                 ZapFast may still be installed"
             );
             return Ok(());
         }
@@ -253,7 +282,7 @@ impl AppDirs {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::AlreadyExists,
                 format!(
-                    "{} holds a single-account setup, but {} already exists. Nothing was moved; move one of them away and start Kuzgun again",
+                    "{} holds a single-account setup, but {} already exists. Nothing was moved; move one of them away and start ZapFast again",
                     self.state.display(),
                     blocked[0].display()
                 ),
@@ -447,29 +476,21 @@ fn restrict_directory(_path: &Path) -> std::io::Result<()> {
 /// beside the state directory rather than inside it, because the state
 /// directory must not exist before an earlier name's data is adopted.
 fn runtime_dir(project: &ProjectDirs, state: &Path) -> PathBuf {
+    // Flatpak gives each sandbox a private runtime directory and shares only
+    // this one between instances of the app.
+    #[cfg(target_os = "linux")]
+    if let (Some(runtime), Some(id)) = (
+        project.runtime_dir().and_then(Path::parent),
+        std::env::var_os("FLATPAK_ID"),
+    ) {
+        return runtime.join("app").join(id);
+    }
     if let Some(runtime) = project.runtime_dir() {
         return runtime.to_path_buf();
     }
     let mut name = state.file_name().unwrap_or_default().to_os_string();
     name.push(".run");
     state.with_file_name(name)
-}
-
-/// Archives at the state root and under `accounts/<id>/`, paired with the
-/// path each one will have after the state directory moves.
-fn archive_pairs(old_state: &Path, new_state: &Path) -> Vec<(PathBuf, PathBuf)> {
-    let mut pairs = vec![(old_state.join("archive.db"), new_state.join("archive.db"))];
-    let accounts = old_state.join("accounts");
-    if let Ok(entries) = std::fs::read_dir(&accounts) {
-        for entry in entries.flatten() {
-            let name = entry.file_name();
-            pairs.push((
-                entry.path().join("archive.db"),
-                new_state.join("accounts").join(name).join("archive.db"),
-            ));
-        }
-    }
-    pairs
 }
 
 /// Rename whole directories so SQLite databases travel with their WAL files.
@@ -566,8 +587,8 @@ mod tests {
                 std::fs::create_dir_all(path.parent().unwrap()).unwrap();
                 std::fs::write(path, b"preserved").unwrap();
             }
-            new.adopt(&old).unwrap();
-            new.adopt(&old).unwrap(); // A second launch is a no-op.
+            new.adopt(&old, &new).unwrap();
+            new.adopt(&old, &new).unwrap(); // A second launch is a no-op.
             for path in [
                 new.settings_file(),
                 new.session_db(),
@@ -599,8 +620,8 @@ mod tests {
         std::fs::write(recent.settings_file(), b"old settings").unwrap();
         std::fs::write(recent.archive_db(), b"recent archive").unwrap();
         std::fs::write(oldest.archive_db(), b"oldest archive").unwrap();
-        new.adopt(&recent).unwrap();
-        new.adopt(&oldest).unwrap();
+        new.adopt(&recent, &new).unwrap();
+        new.adopt(&oldest, &new).unwrap();
         assert_eq!(std::fs::read(new.settings_file()).unwrap(), b"new settings");
         assert_eq!(
             std::fs::read(recent.settings_file()).unwrap(),
@@ -631,9 +652,71 @@ mod tests {
         };
         old.ensure().unwrap();
         std::fs::write(old.session_db(), b"session").unwrap();
-        new.adopt(&old).unwrap();
+        new.adopt(&old, &new).unwrap();
         assert_eq!(std::fs::read(new.session_db()).unwrap(), b"session");
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Each variable moves its own folder and nothing else; an empty or
+    /// relative one changes nothing (#1147).
+    #[test]
+    fn the_folder_variables_move_one_folder_each() {
+        let root = tempfile::tempdir().unwrap();
+        let usual = AppDirs::under(root.path());
+        let custom = root.path().join("my files");
+        let folders = |dirs: &AppDirs| {
+            [&dirs.config, &dirs.state, &dirs.cache, &dirs.runtime].map(PathBuf::clone)
+        };
+        for (index, key) in [
+            "ZAPFAST_CONFIG_DIR",
+            "ZAPFAST_STATE_DIR",
+            "ZAPFAST_CACHE_DIR",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let with = |value: std::ffi::OsString| {
+                folders(
+                    &usual
+                        .clone()
+                        .with_overrides(|asked| (asked == key).then(|| value.clone())),
+                )
+            };
+            let mut expected = folders(&usual);
+            assert_eq!(with("".into()), expected);
+            assert_eq!(with("my files".into()), expected);
+            expected[index] = custom.clone();
+            assert_eq!(with(custom.clone().into()), expected);
+        }
+    }
+
+    /// The saved stickers are never in a folder that counts as cache.
+    #[test]
+    fn a_shared_state_and_cache_folder_keeps_the_saved_stickers_apart() {
+        let root = tempfile::tempdir().unwrap();
+        let shared = root.path().join("zap");
+        let dirs = AppDirs::under(root.path())
+            .with_overrides(|key| (key != "ZAPFAST_CONFIG_DIR").then(|| shared.clone().into()));
+        assert_eq!(dirs.state, shared);
+        assert_eq!(dirs.cache, shared.join("cache"));
+        let account = dirs.account(&AccountId::first());
+        assert_ne!(account.saved_sticker_dir(), account.sticker_cache_dir());
+    }
+
+    #[test]
+    fn a_folder_moved_by_a_variable_never_receives_an_earlier_names_files() {
+        let root = tempfile::tempdir().unwrap();
+        let old = AppDirs::under(&root.path().join("fastsapp"));
+        let usual = AppDirs::under(&root.path().join("zapfast"));
+        old.ensure().unwrap();
+        std::fs::write(old.session_db(), b"session").unwrap();
+        std::fs::write(old.settings_file(), b"settings").unwrap();
+        let mut moved = usual.clone();
+        moved.state = root.path().join("other disk");
+        moved.adopt(&old, &usual).unwrap();
+        assert!(!moved.state.exists());
+        assert_eq!(std::fs::read(old.session_db()).unwrap(), b"session");
+        assert_eq!(std::fs::read(usual.settings_file()).unwrap(), b"settings");
     }
 
     #[test]
@@ -644,10 +727,10 @@ mod tests {
         old.ensure().unwrap();
         std::fs::write(old.session_db(), b"session").unwrap();
         std::fs::write(root.join("blocked"), b"not a directory").unwrap();
-        assert!(new.adopt(&old).is_err());
+        assert!(new.adopt(&old, &new).is_err());
         assert_eq!(std::fs::read(old.session_db()).unwrap(), b"session");
         std::fs::remove_file(root.join("blocked")).unwrap();
-        new.adopt(&old).unwrap();
+        new.adopt(&old, &new).unwrap();
         assert_eq!(std::fs::read(new.session_db()).unwrap(), b"session");
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -767,6 +850,65 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
+    /// The session database moves before the archive, so a stop between them
+    /// leaves a linked account folder that never had an archive.
+    #[test]
+    fn a_move_interrupted_after_the_session_still_brings_the_archive() {
+        for log_moved in [false, true] {
+            let (root, dirs) = legacy("interrupted-late");
+            let account = dirs.account(&AccountId::first());
+            account.ensure().unwrap();
+            std::fs::rename(dirs.session_db(), account.session_db()).unwrap();
+            if log_moved {
+                std::fs::rename(
+                    dirs.state.join("archive.db-wal"),
+                    account.state.join("archive.db-wal"),
+                )
+                .unwrap();
+            }
+            dirs.adopt_single_account_with(|_, _| Ok(())).unwrap();
+            assert_eq!(std::fs::read(account.session_db()).unwrap(), b"session");
+            assert_eq!(
+                std::fs::read(account.archive_db()).unwrap(),
+                b"encrypted pages"
+            );
+            assert_eq!(
+                std::fs::read(account.state.join("archive.db-wal")).unwrap(),
+                b"committed"
+            );
+            assert!(!dirs.archive_db().exists());
+            std::fs::remove_dir_all(root).unwrap();
+        }
+    }
+
+    /// An older ZapFast's files beside a linked account folder stay, whichever
+    /// of its two databases it left there.
+    #[test]
+    fn a_linked_account_folder_takes_nothing_from_an_older_install() {
+        for (session_there, account_archive) in [(false, true), (true, false)] {
+            let (root, dirs) = legacy("older-install");
+            let account = dirs.account(&AccountId::first());
+            account.ensure().unwrap();
+            std::fs::write(account.session_db(), b"linked").unwrap();
+            if account_archive {
+                std::fs::write(account.archive_db(), b"another history").unwrap();
+            }
+            if !session_there {
+                std::fs::remove_file(dirs.session_db()).unwrap();
+            }
+            dirs.adopt_single_account_with(|_, _| panic!("no key is copied"))
+                .unwrap();
+            assert_eq!(dirs.session_db().exists(), session_there);
+            assert_eq!(
+                std::fs::read(dirs.archive_db()).unwrap(),
+                b"encrypted pages"
+            );
+            assert_eq!(std::fs::read(account.session_db()).unwrap(), b"linked");
+            assert_eq!(account.archive_db().exists(), account_archive);
+            std::fs::remove_dir_all(root).unwrap();
+        }
+    }
+
     #[test]
     fn a_linked_account_folder_wins_and_leaves_the_older_files_alone() {
         let (root, dirs) = legacy("linked-already");
@@ -809,111 +951,6 @@ mod tests {
             b"another history"
         );
         assert!(!account.session_db().exists());
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    /// ZapFast's config, state and cache move into Kuzgun's directories when
-    /// those do not exist yet, including an account archive, and a second
-    /// launch leaves the result alone.
-    #[test]
-    fn zapfast_directories_move_when_kuzgun_directories_are_absent() {
-        let root = root("adopt-zapfast");
-        let old = AppDirs::under(&root.join("zapfast"));
-        let new = AppDirs::under(&root.join("kuzgun"));
-        old.ensure().unwrap();
-        let account = old.account(&AccountId::first());
-        account.ensure().unwrap();
-        for path in [
-            old.settings_file(),
-            account.session_db(),
-            account.archive_db(),
-            account.state.join("archive.db-wal"),
-            old.saved_sticker_dir().join("pack/sticker.webp"),
-            account.media_cache_dir().join("photo.jpg"),
-        ] {
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(&path, b"preserved").unwrap();
-        }
-        let seen = std::sync::Mutex::new(Vec::new());
-        new.rehome_archives(&old, &|from, to| {
-            seen.lock()
-                .unwrap()
-                .push((from.to_path_buf(), to.to_path_buf()));
-            Ok(())
-        })
-        .unwrap();
-        new.adopt(&old).unwrap();
-        let account = new.account(&AccountId::first());
-        for path in [
-            new.settings_file(),
-            account.session_db(),
-            account.archive_db(),
-            account.state.join("archive.db-wal"),
-            new.saved_sticker_dir().join("pack/sticker.webp"),
-            account.media_cache_dir().join("photo.jpg"),
-        ] {
-            assert_eq!(
-                std::fs::read(&path).unwrap(),
-                b"preserved",
-                "{}",
-                path.display()
-            );
-        }
-        assert!(!old.state.exists());
-        let moved = seen.lock().unwrap().clone();
-        assert!(
-            moved
-                .iter()
-                .any(|(from, _)| from.ends_with("accounts/1/archive.db")),
-            "the account archive's key is rehomed: {moved:?}"
-        );
-        // A second launch finds nothing left to move.
-        new.rehome_archives(&old, &|_, _| panic!("nothing to rehome"))
-            .unwrap();
-        new.adopt(&old).unwrap();
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn existing_kuzgun_data_is_not_replaced_by_zapfast() {
-        let root = root("keep-kuzgun");
-        let old = AppDirs::under(&root.join("zapfast"));
-        let new = AppDirs::under(&root.join("kuzgun"));
-        old.ensure().unwrap();
-        new.ensure().unwrap();
-        std::fs::write(old.settings_file(), b"zapfast settings").unwrap();
-        std::fs::write(old.archive_db(), b"zapfast archive").unwrap();
-        std::fs::write(new.settings_file(), b"kuzgun settings").unwrap();
-        std::fs::write(new.archive_db(), b"kuzgun archive").unwrap();
-        new.rehome_archives(&old, &|_, _| {
-            panic!("the destination archive already exists")
-        })
-        .unwrap();
-        new.adopt(&old).unwrap();
-        assert_eq!(
-            std::fs::read(new.settings_file()).unwrap(),
-            b"kuzgun settings"
-        );
-        assert_eq!(std::fs::read(new.archive_db()).unwrap(), b"kuzgun archive");
-        assert_eq!(std::fs::read(old.archive_db()).unwrap(), b"zapfast archive");
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn a_refused_key_leaves_the_zapfast_archive_where_it_is() {
-        let root = root("key-blocks-move");
-        let old = AppDirs::under(&root.join("zapfast"));
-        let new = AppDirs::under(&root.join("kuzgun"));
-        old.ensure().unwrap();
-        std::fs::write(old.session_db(), b"session").unwrap();
-        std::fs::write(old.archive_db(), b"encrypted pages").unwrap();
-        let error = new
-            .rehome_archives(&old, &|_, _| anyhow::bail!("keyring locked"))
-            .unwrap_err();
-        assert!(error.to_string().contains("keyring locked"), "{error}");
-        assert_eq!(std::fs::read(old.archive_db()).unwrap(), b"encrypted pages");
-        assert_eq!(std::fs::read(old.session_db()).unwrap(), b"session");
-        assert!(!new.state.exists());
         std::fs::remove_dir_all(root).unwrap();
     }
 }

@@ -117,11 +117,11 @@ pub fn prepare(app: &mut App) {
         .get_mut(super::SAMPLES[0].id)
         .and_then(|chat| chat.message_mut("ada-link"))
     {
-        row.content =
-            Content::text("The desktop app is ready! https://github.com/kaptanoguz/Kuzgun");
+        row.content = Content::text("The desktop app is ready! https://zapfast.rocks");
         row.thumbnail = None;
         let summary = row.summary();
         if let Some(last) = app.chats.first_mut().and_then(|chat| chat.last.as_mut()) {
+            last.full = summary.clone();
             last.summary = summary;
         }
     }
@@ -161,7 +161,9 @@ fn common_setup(app: &mut App) {
         .conversations
         .get_mut(super::SAMPLES[0].id)
         .and_then(|chat| chat.message_mut("ada-sticker"))
-        && let Content::Sticker { media, animated } = &mut row.content
+        && let Content::Sticker {
+            media, animated, ..
+        } = &mut row.content
     {
         media.path = saved_sticker;
         *animated = false;
@@ -555,7 +557,7 @@ impl Tour {
         match target {
             Target::Label(label) => self.labels.get(label).copied(),
             Target::Widget(id) => ctx
-                .read_response(egui::Id::new(id))
+                .read_response(egui::Id::unique(id))
                 .map(|r| r.rect.center()),
             Target::Bubble(message) => Self::bubble(app, ctx, message).map(|rect| rect.center()),
             Target::BubbleCorner(message) => {
@@ -564,7 +566,7 @@ impl Tour {
             }
             Target::Picker => app.picker_anchor.map(|rect| rect.center()),
             Target::Gif => ctx
-                .read_response(egui::Id::new("gif-search"))
+                .read_response(egui::Id::unique("gif-search"))
                 .map(|r| r.rect.left_bottom() + vec2(60.0, 55.0)),
             Target::Sticker => ctx
                 .data(|d| d.get_temp::<Rect>(crate::ui::picker::first_tile_id()))
@@ -574,7 +576,7 @@ impl Tour {
                 .map(|r| r.rect.center()),
             Target::NewestHitDay => {
                 let day = crate::util::day_key(app.chat_search_hits.first()?.timestamp)?;
-                let id = egui::Id::new(("chat-search-day", day.year(), day.month(), day.day()));
+                let id = egui::Id::unique(("chat-search-day", day.year(), day.month(), day.day()));
                 ctx.read_response(id).map(|r| r.rect.center())
             }
             // The pane's row for the oldest result, by where it was drawn
@@ -677,6 +679,7 @@ impl Tour {
                     delta: vec2(0.0, points),
                     modifiers: Modifiers::NONE,
                     phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Unknown,
                 }),
                 Gesture::Remote(act) => act(app),
                 Gesture::Drop(names, label) => {
@@ -709,6 +712,7 @@ impl Tour {
                     delta: vec2(0.0, scroll),
                     modifiers: Modifiers::NONE,
                     phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Unknown,
                 });
             }
         }
@@ -1013,7 +1017,7 @@ mod tests {
             .collect();
         assert_eq!(app.chat_search_hits.len(), 3);
         frame(&mut app, &mut tour, &ctx, Vec::new());
-        let field = egui::Id::new("chat-message-search");
+        let field = egui::Id::unique("chat-message-search");
         assert!(ctx.memory(|memory| memory.has_focus(field)));
         let key = |key: egui::Key| Event::Key {
             key,
@@ -1094,7 +1098,7 @@ mod tests {
         let overlay = ctx.memory(|memory| {
             memory
                 .layer_ids()
-                .any(|layer| layer.id == egui::Id::new("chat-search-overlay"))
+                .any(|layer| layer.id == egui::Id::unique("chat-search-overlay"))
         });
         assert!(overlay, "the pane is laid over the chat");
         let enter = Event::Key {
@@ -1392,8 +1396,8 @@ mod tests {
         for _ in 0..3 {
             frame_sized(&mut app, &mut tour, &ctx, size, Vec::new());
         }
-        let first = egui::Id::new("contact-first");
-        let last = egui::Id::new("contact-last");
+        let first = egui::Id::unique("contact-first");
+        let last = egui::Id::unique("contact-last");
         ctx.memory_mut(|memory| memory.request_focus(first));
         frame_sized(&mut app, &mut tour, &ctx, size, Vec::new());
         assert!(ctx.memory(|memory| memory.has_focus(first)));
@@ -1588,6 +1592,7 @@ mod tests {
             app.info = Some(crate::model::InfoPanel {
                 chat: id.clone(),
                 view: crate::model::InfoView::Overview,
+                back_to: None,
             });
             for _ in 0..3 {
                 frame(&mut app, &mut tour, &ctx, Vec::new());
@@ -1607,6 +1612,7 @@ mod tests {
                             delta: vec2(0.0, -2000.0),
                             modifiers: Modifiers::NONE,
                             phase: egui::TouchPhase::Move,
+                            source: egui::MouseWheelSource::Unknown,
                         },
                     ],
                 );
@@ -1753,6 +1759,7 @@ mod tests {
                     delta: vec2(0.0, delta),
                     modifiers: Modifiers::NONE,
                     phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Unknown,
                 },
             ]
         };
@@ -1812,15 +1819,16 @@ mod tests {
             frame(&mut app, &mut tour, &ctx, Vec::new());
         }
         click(&mut app, &mut tour, &ctx, "Dark");
-        let menu_pos = tour.labels["Dark"];
+        // Light sits at the top of the menu, above every palette.
+        let menu_pos = tour.labels["Light"];
         for name in [
             "Follow system",
             "Light",
             "Dark",
-            "Kuzgun",
-            "Nord Frost",
+            "Alucard",
             "Catppuccin Latte",
             "Catppuccin",
+            "Dracula",
             "Nord",
             "Ristretto",
             "Tokyo Night",
@@ -1845,6 +1853,7 @@ mod tests {
                             delta: vec2(0.0, -30.0),
                             modifiers: Modifiers::NONE,
                             phase: egui::TouchPhase::Move,
+                            source: egui::MouseWheelSource::Unknown,
                         },
                     ],
                 );
@@ -1854,15 +1863,39 @@ mod tests {
                 "missing theme choice {name}"
             );
         }
-        click(&mut app, &mut tour, &ctx, "Nord");
-        assert_eq!(app.settings.custom_theme.as_deref(), Some("Nord.json"));
+        for _ in 0..20 {
+            if tour.labels.contains_key("Follow system") {
+                break;
+            }
+            frame(
+                &mut app,
+                &mut tour,
+                &ctx,
+                vec![
+                    Event::PointerMoved(menu_pos),
+                    Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: vec2(0.0, 30.0),
+                        modifiers: Modifiers::NONE,
+                        phase: egui::TouchPhase::Move,
+                        source: egui::MouseWheelSource::Unknown,
+                    },
+                ],
+            );
+        }
+        // Back at the top, Catppuccin is in full view (Nord can sit at the
+        // menu's cut edge now that it lists more palettes).
+        click(&mut app, &mut tour, &ctx, "Catppuccin");
+        assert_eq!(
+            app.settings.custom_theme.as_deref(),
+            Some("Catppuccin.json")
+        );
         assert_eq!(
             app.palette.window,
-            egui::Color32::from_rgb(0x2e, 0x34, 0x40)
+            egui::Color32::from_rgb(0x1e, 0x1e, 0x2e)
         );
-        app.actions
-            .push(crate::model::Action::SetTheme(ThemeChoice::System));
-        frame(&mut app, &mut tour, &ctx, Vec::new());
+        click(&mut app, &mut tour, &ctx, "Catppuccin");
+        click(&mut app, &mut tour, &ctx, "Follow system");
         assert!(app.settings.custom_theme.is_none());
         assert_eq!(app.settings.theme, ThemeChoice::System);
     }
@@ -2086,7 +2119,7 @@ mod tests {
             "ringing",
             "video call with both pictures",
             "muted",
-            "device pickers",
+            "device menu",
             "entry in the chat",
             "incoming voice call",
             "voice call answered",
@@ -2117,7 +2150,7 @@ mod tests {
                     && app.call_remote_frame.is_some()
                     && app.call_local_frame.is_some(),
                 call.is_some_and(|call| call.muted),
-                app.call_devices_open,
+                app.call_device_menu_open,
                 app.call.is_none() && filed(app, ada),
                 phase == Some(CallPhase::Incoming) && call.is_some_and(|call| call.chat == grace),
                 phase == Some(CallPhase::Active)
@@ -2151,7 +2184,7 @@ mod tests {
         never_shown(&features, &seen);
         assert!(app.call.is_none(), "every call hung up");
         assert!(filed(&app, grace) && filed(&app, group));
-        assert!(!app.call_devices_open);
+        assert!(!app.call_device_menu_open);
         assert!(app.backend.is_offline());
     }
 
@@ -2317,7 +2350,7 @@ mod tests {
         assert!(matches!(&sent[0].content, Content::Text { text, .. }
             if text.starts_with("See you tonight! ") && !text.contains(':')));
         assert!(
-            matches!(&sent[1].content, Content::Sticker { animated: false, media }
+            matches!(&sent[1].content, Content::Sticker { animated: false, media, .. }
             if media.path.as_ref().unwrap().is_file())
         );
         for row in &ada.messages {

@@ -3,6 +3,7 @@
 use egui::{Align, Frame, Layout, Margin, Rect, Sense, Stroke, Vec2, vec2};
 
 use crate::app::{App, Pending, Staged};
+use crate::bidi::ResponseExt as _;
 use crate::model::Action;
 use crate::theme::{self, Icon};
 
@@ -13,7 +14,7 @@ const TILE: f32 = 56.0;
 
 /// Keep each chat and account's file selection independent.
 fn selection_key(app: &App) -> egui::Id {
-    egui::Id::new(("attachment-review", &app.account().id, &app.open_chat))
+    egui::Id::unique(("attachment-review", &app.account().id, &app.open_chat))
 }
 
 /// Resolve the selected attachment by identity after additions and removals.
@@ -146,13 +147,13 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui) -> bool {
                                     let button = add_tile(ui, &palette);
                                     button.widget_info(|| {
                                         egui::WidgetInfo::labeled(
-                                            egui::WidgetType::Button,
+                                            egui::Role::Button,
                                             true,
                                             crate::i18n::gettext(locale, "Add attachments"),
                                         )
                                     });
                                     add = button
-                                        .on_hover_text(crate::i18n::gettext(
+                                        .bidi_hover_text(crate::i18n::gettext(
                                             locale,
                                             "Add attachments",
                                         ))
@@ -168,7 +169,7 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui) -> bool {
                     palette.accent,
                     palette.accent_hover,
                     palette.on_accent,
-                    "Send",
+                    crate::i18n::gettext(app.locale, "Send").as_ref(),
                 )
                 .tab_stop(Stop::Send)
                 .clicked();
@@ -237,9 +238,7 @@ fn tile(
             crate::i18n::gettext(locale, "Attachment {}").replace("{}", &(index + 1).to_string())
         )
     };
-    response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, &label)
-    });
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, &label));
     if !ui.is_rect_visible(rect) {
         return (false, false);
     }
@@ -264,11 +263,15 @@ fn tile(
     if response.hovered() || response.has_focus() || selected {
         let close = Rect::from_min_size(rect.right_top() + vec2(-20.0, 0.0), Vec2::splat(20.0));
         let close_response = ui
-            .interact(close, ui.id().with(("unstage", item.id)), Sense::click())
+            .interact(
+                close,
+                ui.scope_id().with(("unstage", item.id)),
+                Sense::click(),
+            )
             .tab_stop(Stop::ReviewRemove(index));
         close_response.widget_info(|| {
             egui::WidgetInfo::labeled(
-                egui::WidgetType::Button,
+                egui::Role::Button,
                 true,
                 crate::i18n::gettext(locale, "Remove attachment"),
             )
@@ -282,7 +285,7 @@ fn tile(
     }
     let clicked = response.clicked();
     response
-        .on_hover_text(label)
+        .bidi_hover_text(label)
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     (clicked, removed)
 }
@@ -302,8 +305,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     ui.painter()
         .rect_filled(ui.available_rect_before_wrap(), 0.0, palette.surface);
     ui.add_space(6.0);
-    ui.horizontal(|ui| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+    super::mirror::horizontal(ui, super::mirror::rtl(ui.ctx()), |ui| {
+        ui.with_layout(super::mirror::from_end(ui, Align::Center), |ui| {
             ui.add_space(8.0);
             close = theme::icon_button(
                 ui,
@@ -344,10 +347,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 image.max_size(rect.size()).paint_at(ui, rect);
             }
         } else if matches!(item.item, Pending::Picture { .. }) {
-            ui.put(
-                Rect::from_center_size(rect.center(), Vec2::splat(24.0)),
-                egui::Spinner::new(),
-            );
+            theme::paint_spinner(ui, rect, 24.0, palette.secondary);
         } else {
             let mut body = ui.new_child(
                 egui::UiBuilder::new()
@@ -357,13 +357,20 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             body.add_space((rect.height() / 2.0 - 65.0).max(0.0));
             let (icon, _) = body.allocate_exact_size(Vec2::splat(64.0), Sense::hover());
             theme::paint_icon(&body, Icon::FileText, icon, 54.0, palette.secondary);
-            body.add(egui::Label::new(egui::RichText::new(name).color(palette.text)).wrap());
+            body.add(crate::bidi::label_widget(
+                &body,
+                egui::RichText::new(name).color(palette.text),
+                egui::TextWrapMode::Wrap,
+            ));
             let size = match &item.item {
                 Pending::Picture { .. } => None,
                 Pending::File(path) | Pending::Document(path) => file_size(ui.ctx(), path),
             };
             if let Some(size) = size {
-                body.label(egui::RichText::new(crate::util::bytes(size)).color(palette.secondary));
+                crate::bidi::label(
+                    &mut body,
+                    egui::RichText::new(crate::util::bytes(size)).color(palette.secondary),
+                );
             }
         }
     }
@@ -383,7 +390,7 @@ struct FileSize {
 }
 
 fn file_size(ctx: &egui::Context, path: &std::path::Path) -> Option<u64> {
-    let key = egui::Id::new("attachment-review-file-size");
+    let key = egui::Id::unique("attachment-review-file-size");
     let current = ctx.data(|data| data.get_temp::<FileSize>(key));
     if let Some(current) = current.filter(|current| current.path == path) {
         return current.size.get().copied().flatten();
