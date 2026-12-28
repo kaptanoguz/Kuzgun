@@ -212,12 +212,12 @@ fn future_canonical(path: &Path) -> Result<std::path::PathBuf> {
         pending.push(
             cursor
                 .file_name()
-                .context("Archive path has no parent directory")?
+                .context("Archive has no parent directory")?
                 .to_os_string(),
         );
         cursor = cursor
             .parent()
-            .context("Archive path has no parent directory")?;
+            .context("Archive has no parent directory")?;
     }
 }
 

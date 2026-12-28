@@ -81,7 +81,7 @@ impl ThemeChoice {
             Self::Oled => "OLED Black".into(),
             Self::Nord => "Nord Frost".into(),
             Self::Dracula => "Dracula".into(),
-            Self::Dark => crate::i18n::gettext(locale, "Dark"),
+            Self::Dark => "Dark (WhatsApp)".into(),
             Self::Light => crate::i18n::gettext(locale, "Light"),
             Self::System => crate::i18n::gettext(locale, "Follow system"),
             Self::Messages => "Messages".into(),
@@ -1319,6 +1319,7 @@ mod tests {
             if !matches!(
                 *choice,
                 ThemeChoice::Messages
+                    | ThemeChoice::Dark
                     | ThemeChoice::Kuzgun
                     | ThemeChoice::Oled
                     | ThemeChoice::Nord
